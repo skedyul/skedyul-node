@@ -705,7 +705,7 @@ How a turn uses them:
 - More than one section can be loaded at once, and a state that matches none loads `instructions.md` alone. Keep rules that any state can need in `instructions.md`, and write `when` so that a state which can reach a part within one turn loads it.
 - The run records which sections it loaded, in load order, next to the skills it ran with.
 
-In the stored skill the text of each section sits inside `instructions`, between `<!-- section:<handle> -->` and `<!-- /section:<handle> -->`, so a reader that does not know about sections still gets the whole skill. A section file with no entry in `sections`, or an entry with no file, fails the compile. Sections are rendered with the same templates as the rest of the instructions, from the state at the start of the turn.
+In the stored skill the text of each section sits inside `instructions`, between `<!-- section:<handle> -->` and `<!-- /section:<handle> -->`, so a reader that does not know about sections still gets the whole skill. The markers can also be written straight into `instructions.md` in place of the files. Do that when the app may still be deployed to a platform version from before sections: it ignores the markers and the `sections` key and loads the whole skill, where it would not read `sections/` files at all. Section text with no entry in `sections`, or an entry with no text, fails the compile. Sections are rendered with the same templates as the rest of the instructions, from the state at the start of the turn.
 
 ### Tool approval
 
