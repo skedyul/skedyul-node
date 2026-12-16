@@ -108,7 +108,8 @@ runtime:
 | `skills` | Skill references — skills own the tool definitions. A workplace skill is a bare handle (`booking`). A skill from an installed app is `@app-handle/skills/skill-handle` (for example `@acme/skills/booking`). Set `alwaysLoad: true` to pre-seed that skill before the first model step; otherwise the agent calls `system:skill:load`. |
 | `tools` | Bootstrap tools always available (e.g. `system:skill:load`). A tool may be a name or `{ tool, description?, fields?, where? }`. `fields` is the CRM list projection: those field handles are hydrated. Omit `fields` to hydrate every field. `where` is a base filter locked onto every list, count or aggregate call, for example `{ active: { eq: true } }`; the model's own filter is ANDed with it. |
 | `prompts` | `system` and `titleEnrichment`. `recovery` and `followUp` parse and are marked not implemented. |
-| `behavior` | How the agent talks: timezone, persona, message rules, response limits, conversation policy, scheduling, time windows and time gaps. See [Behavior](#behavior) |
+| `behavior` | How the agent talks: timezone, persona, message rules, response limits, conversation policy, scheduling, time windows, time gaps and follow-ups. See [Behavior](#behavior) |
+| `options` | Config paths a workplace may change on the agent settings page. See [Options](#options) |
 | `settings` | Install-scoped values that templates reference with Liquid. See [Settings](#settings) |
 | `policies` | Message/tool approval requirements. The only home for approvals |
 | `runtime` | `model` and `personaModel` LLM selection, and `maxIterations` (model steps per run, `1`–`50`, default `10`) |
@@ -258,6 +259,75 @@ Older agents spread these rules across other keys. They still work: new keys win
 | `onPolicyRejectExhausted` | `send` (default) releases the last rejected message; `skip` records a skip |
 
 `behavior.responses.messageSplitting` is accepted and marked not implemented.
+
+#### Follow-ups
+
+`behavior.followUps` gives the agent turns it takes later, without a new message from the customer. Nothing is written in advance: on a follow-up turn the agent reads what has happened in the thread since and writes then, or decides nothing should be sent. Unset, the agent has no follow-ups.
+
+```yaml
+behavior:
+  followUps:
+    noReply:
+      enabled: true
+      afterStaffMessages: true
+      audiences:
+        new_enquiries:
+          label: New enquiries
+          when:
+            - { path: state.crm.client.stage, op: in, value: [new, engaged] }
+          after: [1d, 3d, 7d]
+          closingMessage: true
+    checkIns:
+      enabled: true
+      maxAhead: 30d
+      maxSilentDefers: 3
+policies:
+  messages:
+    followUp: { requiresApproval: true }
+```
+
+`noReply` follows up when the last message on a thread is ours and the customer has not answered.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | `false` | Turns no-reply follow-ups on |
+| `afterStaffMessages` | `true` | A message a person on the team sent starts follow-ups too, not only the agent's own |
+| `audiences.<name>.label` | the name | Shown on the agent settings page |
+| `audiences.<name>.enabled` | `true` | `false` leaves this audience out |
+| `audiences.<name>.when` | every thread | Conditions on `state.crm.<entity>.<field>` paths, the same shape tool gates use (`op`: `eq`, `in`, `empty`, `notEmpty`). Checked when a follow-up is set up and again when it is due |
+| `audiences.<name>.after` | required | When each follow-up is due, counted from the unanswered message: `[1d, 3d, 7d]`. One to eight durations, each later than the one before |
+| `audiences.<name>.closingMessage` | `false` | The last follow-up is a closing note that leaves the door open and asks nothing |
+
+The first audience whose `when` holds is used. A reply from the customer ends the follow-ups; the next message to them starts again. One silence gets one run of follow-ups: after the last step nothing more is sent until the customer writes. A later step keeps its spacing from when the step before it ran, so a follow-up that waited for approval does not bunch up with the next. A follow-up waits while a draft on the thread is still waiting for approval.
+
+`checkIns` lets the agent set its own times to come back with `system:checkin:set` (a purpose and a time) and clear them with `system:checkin:clear`. A check-in stores what to look at, never a message. The customer's reply does not cancel it, and the agent can move it by setting the same key again.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | `false` | Gives the agent the two check-in tools |
+| `maxAhead` | `30d` | Furthest ahead a check-in may be set |
+| `maxSilentDefers` | `3` | How many times in a row the agent may move a check-in on its own turn without sending anything. Past that the thread goes to the team |
+
+A duration is a number and a unit: `36h`, `1d`, `3 days`, `2w`. `parseFollowUpDuration` returns its milliseconds.
+
+`policies.messages.followUp.requiresApproval` decides whether a message written on a follow-up turn waits for approval. Unset, it follows `policies.messages.send.requiresApproval`.
+
+Follow-up turns need `system:message:send`, and the agent may always skip on one. A scheduled message (`sendAt`) is still the tool for fixed words at a fixed time, such as a reminder of an appointment.
+
+#### Options
+
+`options` lists the config paths a workplace may change on the agent settings page. An entry is a path, or `{ path, min, max, maxItems }`:
+
+```yaml
+options:
+  - behavior.followUps.noReply.enabled
+  - behavior.followUps.checkIns.enabled
+  - behavior.followUps.noReply.audiences.new_enquiries.enabled
+  - { path: behavior.followUps.noReply.audiences.new_enquiries.after, min: 4, max: 336, maxItems: 4 }
+  - policies.messages.followUp.requiresApproval
+```
+
+`min` and `max` bound a number. On an audience's `after` list they bound each step in hours, and `maxItems` is the most steps a workplace may set (six when omitted). A workplace can always add message approval; it can remove approval only when the path is listed.
 
 ### Settings
 
