@@ -298,9 +298,9 @@ policies:
 | `audiences.<name>.after` | required | When each follow-up is due, counted from the unanswered message: `[1d, 3d, 7d]`. One to eight durations, each later than the one before |
 | `audiences.<name>.closingMessage` | `false` | The last follow-up is a closing note that leaves the door open and asks nothing |
 
-The first audience whose `when` holds is used. A reply from the customer ends the follow-ups; the next message to them starts again. One silence gets one run of follow-ups: after the last step nothing more is sent until the customer writes. A later step keeps its spacing from when the step before it ran, so a follow-up that waited for approval does not bunch up with the next. A follow-up waits while a draft on the thread is still waiting for approval.
+The first audience whose `when` holds is used. A reply from the customer ends the follow-ups; the next message to them starts again. One silence gets one run of follow-ups: after the last step nothing more is sent until the customer writes. A later step keeps its spacing from when the step before it ran, so a follow-up that waited for approval does not bunch up with the next. A follow-up waits while a draft on the thread is still waiting for approval. A thread with a scheduled message still to send (not a campaign send) gets no follow-up until it has gone: that message is the next thing the customer hears, and the follow-ups count from it.
 
-`checkIns` lets the agent set its own times to come back with `system:checkin:set` (a purpose and a time) and clear them with `system:checkin:clear`. A check-in stores what to look at, never a message. The customer's reply does not cancel it, and the agent can move it by setting the same key again.
+`checkIns` lets the agent set its own times to come back with `system:checkin:set` (a purpose and a time) and clear them with `system:checkin:clear`. A check-in stores what to look at, never a message. The customer's reply does not cancel it, and the agent can move it by setting the same key again. Where `behavior.conversation.namedDelayFollowUp` is on, a check-in set on the turn counts as the later follow-up, in place of the scheduled message. The named-delay rule does not apply on a follow-up turn.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
