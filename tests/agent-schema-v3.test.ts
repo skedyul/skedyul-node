@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validateAgentYAMLV3 } from '../src/schemas/agent-schema-v3'
+import {
+  parseFollowUpDuration,
+  validateAgentYAMLV3,
+} from '../src/schemas/agent-schema-v3'
 
 test('validateAgentYAMLV3 still parses deprecated alwaysLoad on skill bindings', () => {
   const result = validateAgentYAMLV3({
@@ -124,4 +127,74 @@ test('validateAgentYAMLV3 rejects guidance and consultations', () => {
   if (guidance.success || consultations.success) return
   assert.match(guidance.error.issues[0]?.message ?? '', /collaboration/)
   assert.match(consultations.error.issues[0]?.message ?? '', /collaboration/)
+})
+
+test('follow-ups: a no-reply ladder per audience and agent check-ins', () => {
+  const result = validateAgentYAMLV3({
+    handle: 'sales',
+    name: 'Sales',
+    behavior: {
+      followUps: {
+        noReply: {
+          enabled: true,
+          afterStaffMessages: false,
+          audiences: {
+            leads: {
+              label: 'New enquiries',
+              when: [
+                { path: 'state.crm.client.stage', op: 'in', value: ['new'] },
+              ],
+              after: ['1d', '3 days', '1w'],
+              closingMessage: true,
+            },
+          },
+        },
+        checkIns: { enabled: true, maxAhead: '30d', maxSilentDefers: 2 },
+      },
+    },
+    policies: { messages: { followUp: { requiresApproval: true } } },
+    options: [
+      'behavior.followUps.noReply.enabled',
+      {
+        path: 'behavior.followUps.noReply.audiences.leads.after',
+        min: 4,
+        max: 336,
+        maxItems: 4,
+      },
+    ],
+  })
+
+  assert.equal(result.success, true)
+  if (!result.success) return
+  const followUps = result.data.behavior?.followUps
+  assert.deepEqual(followUps?.noReply?.audiences?.leads?.after, [
+    '1d',
+    '3 days',
+    '1w',
+  ])
+  assert.equal(followUps?.checkIns?.maxSilentDefers, 2)
+  assert.equal(result.data.policies?.messages?.followUp?.requiresApproval, true)
+})
+
+test('follow-ups: rejects a step that is not a duration and an empty ladder', () => {
+  const audience = (after: unknown) =>
+    validateAgentYAMLV3({
+      handle: 'sales',
+      name: 'Sales',
+      behavior: {
+        followUps: { noReply: { enabled: true, audiences: { all: { after } } } },
+      },
+    })
+
+  assert.equal(audience(['tomorrow']).success, false)
+  assert.equal(audience([]).success, false)
+  assert.equal(audience(['36h']).success, true)
+})
+
+test('parseFollowUpDuration reads hours, days and weeks', () => {
+  assert.equal(parseFollowUpDuration('36h'), 36 * 3_600_000)
+  assert.equal(parseFollowUpDuration('3 days'), 3 * 86_400_000)
+  assert.equal(parseFollowUpDuration('2w'), 14 * 86_400_000)
+  assert.equal(parseFollowUpDuration('soon'), null)
+  assert.equal(parseFollowUpDuration(7), null)
 })

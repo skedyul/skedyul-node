@@ -1,6 +1,10 @@
 import { z } from 'zod/v4'
 import { EventsConfigSchema } from '../events/types'
-import { SkillRefSchema, type SkillRef } from '../skills/types'
+import {
+  SkillRefSchema,
+  SkillStatePathPredicateSchema,
+  type SkillRef,
+} from '../skills/types'
 import { PublicListingSchema } from './public-listing'
 import { SandboxConfigSchema } from '../context/types'
 
@@ -191,6 +195,12 @@ export const PoliciesConfigV3Schema = z.object({
     .object({
       send: RequiresApprovalPolicySchema.optional(),
       schedule: RequiresApprovalPolicySchema.optional(),
+      /**
+       * Messages written on a follow-up turn (`behavior.followUps`): a
+       * check-in the agent set, or a customer who went quiet. Unset, they
+       * follow `send`.
+       */
+      followUp: RequiresApprovalPolicySchema.optional(),
     })
     .optional(),
   tools: z
@@ -690,6 +700,117 @@ export const TimeGapsV3Schema = z.object({
 export type TimeGapsV3 = z.infer<typeof TimeGapsV3Schema>
 
 /**
+ * A length of time: a number and a unit, e.g. `"36h"`, `"1d"`, `"3 days"`,
+ * `"2w"`. Units: minutes (`m`), hours (`h`), days (`d`), weeks (`w`).
+ */
+export const FollowUpDurationSchema = z
+  .string()
+  .regex(
+    /^\s*\d+(\.\d+)?\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|wk|wks|week|weeks)\s*$/i,
+    'Use a number and a unit, e.g. "36h", "1d" or "2 weeks"',
+  )
+
+const FOLLOW_UP_UNIT_MS: Record<string, number> = {
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 604_800_000,
+}
+
+/** Milliseconds in a follow-up duration, or null when it does not parse. */
+export function parseFollowUpDuration(value: unknown): number | null {
+  if (typeof value !== 'string') return null
+  const match = value
+    .trim()
+    .toLowerCase()
+    .match(/^(\d+(?:\.\d+)?)\s*([a-z]+)$/)
+  if (!match) return null
+  const unit = match[2]
+  const key = unit.startsWith('mi') || unit === 'm' ? 'm' : unit[0]
+  const ms = FOLLOW_UP_UNIT_MS[key]
+  if (!ms || !FollowUpDurationSchema.safeParse(value).success) return null
+  return Math.round(Number(match[1]) * ms)
+}
+
+/**
+ * Who gets a follow-up when they go quiet, and when.
+ *
+ * `after` is measured from the message that went unanswered: `[1d, 3d, 7d]`
+ * writes a follow-up one, three and seven days after it. A reply from the
+ * customer clears the ladder; the next message to them starts it again.
+ */
+export const NoReplyAudienceV3Schema = z.object({
+  /** Name the settings page shows, e.g. "New and engaged prospects". */
+  label: z.string().optional(),
+  /** @default true */
+  enabled: z.boolean().optional(),
+  /**
+   * Conditions the thread must meet when a follow-up is armed and again when
+   * it is due, on the same state paths tool gates use
+   * (`state.crm.<entity>.<field>`). Omitted: every thread.
+   */
+  when: z.array(SkillStatePathPredicateSchema).optional(),
+  /** When each follow-up is due, counted from the unanswered message. */
+  after: z.array(FollowUpDurationSchema).min(1).max(8),
+  /**
+   * Write the last follow-up as a closing note that leaves the door open.
+   * @default false
+   */
+  closingMessage: z.boolean().optional(),
+})
+
+export type NoReplyAudienceV3 = z.infer<typeof NoReplyAudienceV3Schema>
+
+/**
+ * Follow up when the customer has not answered the last message. The agent
+ * is woken at each step and writes the message then, from what has happened
+ * in the thread since; it may also decide nothing should be sent.
+ */
+export const NoReplyFollowUpsV3Schema = z.object({
+  /** @default false */
+  enabled: z.boolean().optional(),
+  /**
+   * Also start the ladder after a message a person on the team sent.
+   * @default true
+   */
+  afterStaffMessages: z.boolean().optional(),
+  /** Named audiences. The first one whose `when` holds is used. */
+  audiences: z.record(z.string(), NoReplyAudienceV3Schema).optional(),
+})
+
+export type NoReplyFollowUpsV3 = z.infer<typeof NoReplyFollowUpsV3Schema>
+
+/**
+ * Check-ins the agent sets itself with `system:checkin:set`: a time to come
+ * back to the thread and what to look at. Nothing is written until then.
+ */
+export const CheckInsV3Schema = z.object({
+  /** @default false */
+  enabled: z.boolean().optional(),
+  /** Furthest ahead a check-in may be set. @default "30d" */
+  maxAhead: FollowUpDurationSchema.optional(),
+  /**
+   * How many times in a row a check-in may be moved on its own turn without
+   * a message before it goes to the team instead.
+   * @default 3
+   */
+  maxSilentDefers: z.number().int().min(0).max(10).optional(),
+})
+
+export type CheckInsV3 = z.infer<typeof CheckInsV3Schema>
+
+/**
+ * Follow-ups: turns the agent takes later without a new message from the
+ * customer. Unset, the agent has none.
+ */
+export const FollowUpsV3Schema = z.object({
+  noReply: NoReplyFollowUpsV3Schema.optional(),
+  checkIns: CheckInsV3Schema.optional(),
+})
+
+export type FollowUpsV3 = z.infer<typeof FollowUpsV3Schema>
+
+/**
  * Behavior configuration for agent runtime behavior.
  * These settings control how the agent operates and responds.
  */
@@ -749,6 +870,12 @@ export const BehaviorConfigV3Schema = z.object({
 
   /** Fallback when no window matches. Replaces the top-level `timeWindowDefault`. */
   timeWindowDefault: TimeWindowDefaultSchema.optional(),
+
+  /**
+   * Turns the agent takes later on its own: check-ins it sets, and
+   * follow-ups when the customer goes quiet.
+   */
+  followUps: FollowUpsV3Schema.optional(),
 })
 
 export type BehaviorConfigV3 = z.infer<typeof BehaviorConfigV3Schema>
@@ -769,7 +896,9 @@ export type AgentSettingType = z.infer<typeof AgentSettingTypeSchema>
  * A config path a workplace may change on the agent settings page, e.g.
  * `behavior.message.emojis`. Paths not listed stay as the YAML sets them, so
  * prompts and persona text are never exposed. A string is shorthand for
- * `{ path }`. `min` / `max` bound a numeric value.
+ * `{ path }`. `min` / `max` bound a numeric value; on a list of durations
+ * (`behavior.followUps.noReply.audiences.<name>.after`) they bound each step
+ * in hours and `maxItems` bounds how many steps there may be.
  */
 export const AgentOptionV3Schema = z.union([
   z.string().min(1),
@@ -777,6 +906,7 @@ export const AgentOptionV3Schema = z.union([
     path: z.string().min(1),
     min: z.number().optional(),
     max: z.number().optional(),
+    maxItems: z.number().int().min(1).optional(),
   }),
 ])
 

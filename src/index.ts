@@ -705,6 +705,23 @@ export type {
   TimeWindowPolicies,
 } from './schemas/agent-schema-v3'
 
+// Follow-ups: check-ins the agent sets and no-reply ladders
+export {
+  FollowUpsV3Schema,
+  NoReplyFollowUpsV3Schema,
+  NoReplyAudienceV3Schema,
+  CheckInsV3Schema,
+  FollowUpDurationSchema,
+  parseFollowUpDuration,
+} from './schemas/agent-schema-v3'
+
+export type {
+  FollowUpsV3,
+  NoReplyFollowUpsV3,
+  NoReplyAudienceV3,
+  CheckInsV3,
+} from './schemas/agent-schema-v3'
+
 // Explicit re-exports: `export *` does not surface type-only exports from ./schemas or ./types.
 export {
   MessageBulkRecipientSchema,
