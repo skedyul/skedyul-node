@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { splitSkillSectionInstructions } from '../../skills/types'
 
 export type DocumentFileMap = Record<string, string>
 
@@ -49,14 +50,33 @@ export function exportSkillYamlToFiles(
   const evaluators = Array.isArray(rest.evaluators) ? rest.evaluators : []
   delete rest.evaluators
 
+  // Declared sections go back to their own files, as they were written.
+  const declared = new Set(
+    (Array.isArray(rest.sections) ? rest.sections : []).flatMap((section) =>
+      section && typeof (section as { handle?: unknown }).handle === 'string'
+        ? [(section as { handle: string }).handle]
+        : [],
+    ),
+  )
+  const split = splitSkillSectionInstructions(instructions)
+  const splitOut =
+    split.sections.length > 0 &&
+    split.sections.every((section) => declared.has(section.handle))
+  const coreText = splitOut ? split.core : instructions
   const files: DocumentFileMap = {
     [`skills/${local}/skill.yml`]: stringifyYaml(rest, {
       lineWidth: 0,
       defaultKeyType: 'PLAIN',
     }),
-    [`skills/${local}/instructions.md`]: instructions.endsWith('\n')
-      ? instructions
-      : `${instructions}\n`,
+    [`skills/${local}/instructions.md`]: coreText.endsWith('\n')
+      ? coreText
+      : `${coreText}\n`,
+  }
+  if (splitOut) {
+    for (const section of split.sections) {
+      files[`skills/${local}/sections/${section.handle}.md`] =
+        `${section.text}\n`
+    }
   }
   examples.forEach((example, index) => {
     files[`skills/${local}/examples/${exampleStem(example, index)}.yml`] =

@@ -13,6 +13,10 @@ import {
   validateSkillYAML,
   normalizeRequiresToPathPredicates,
   resolveSkillCrmFields,
+  normalizeSkillSectionWhen,
+  splitSkillSectionInstructions,
+  joinSkillSectionInstructions,
+  skillSectionIssues,
 } from '../src/skills/types'
 import { validateAgentYAMLV3 } from '../src/schemas/agent-schema-v3'
 
@@ -298,4 +302,91 @@ test('memoryBagsFromState lists bag ids, ttl, and track keys', () => {
   assert.equal(bags[0]?.id, 'scores')
   assert.equal(bags[0]?.ttl, '14d')
   assert.deepEqual(bags[0]?.track, ['engagement_score', 'intent_score'])
+})
+
+const SECTIONED_SKILL = {
+  handle: 'sales',
+  name: 'Sales',
+  instructions: joinSkillSectionInstructions('Always loaded.', [
+    { handle: 'closing', text: '## Closing\n\nMake the offer.' },
+  ]),
+  sections: [
+    {
+      handle: 'closing',
+      title: 'Closing',
+      when: [{ path: 'state.crm.member.is_qualified', op: 'eq', value: true }],
+    },
+  ],
+}
+
+test('a skill section keeps its text between markers in instructions', () => {
+  assert.equal(
+    SECTIONED_SKILL.instructions,
+    'Always loaded.\n\n<!-- section:closing -->\n## Closing\n\nMake the offer.\n<!-- /section:closing -->\n',
+  )
+  assert.deepEqual(splitSkillSectionInstructions(SECTIONED_SKILL.instructions), {
+    core: 'Always loaded.',
+    sections: [{ handle: 'closing', text: '## Closing\n\nMake the offer.' }],
+  })
+  assert.equal(validateSkillYAML(SECTIONED_SKILL).success, true)
+})
+
+test('splitting leaves text around a section in place', () => {
+  const split = splitSkillSectionInstructions(
+    'Before.\n\n<!-- section: a -->\nA text.\n<!-- /section: a -->\n\nAfter.\n',
+  )
+  assert.equal(split.core, 'Before.\n\nAfter.')
+  assert.deepEqual(split.sections, [{ handle: 'a', text: 'A text.' }])
+  assert.deepEqual(splitSkillSectionInstructions('No sections here.\n'), {
+    core: 'No sections here.',
+    sections: [],
+  })
+})
+
+test('section when: a list is all, the object adds any and none', () => {
+  const predicate = { path: 'state.crm.member.stage', op: 'eq' as const, value: 'won' }
+  assert.deepEqual(normalizeSkillSectionWhen([predicate]), {
+    all: [predicate],
+    any: [],
+    none: [],
+  })
+  assert.deepEqual(normalizeSkillSectionWhen({ none: [predicate] }), {
+    all: [],
+    any: [],
+    none: [predicate],
+  })
+  assert.equal(
+    SkillYAMLSchema.safeParse({
+      ...SECTIONED_SKILL,
+      sections: [{ handle: 'closing', when: {} }],
+    }).success,
+    false,
+  )
+  assert.equal(
+    SkillYAMLSchema.safeParse({
+      ...SECTIONED_SKILL,
+      sections: [{ handle: 'Closing!', when: [predicate] }],
+    }).success,
+    false,
+  )
+})
+
+test('declared sections and marked text must match', () => {
+  assert.deepEqual(skillSectionIssues(SECTIONED_SKILL.sections, 'No markers.'), [
+    'section "closing" has no text',
+  ])
+  assert.deepEqual(skillSectionIssues(undefined, SECTIONED_SKILL.instructions), [
+    'section "closing" has text but is not declared in sections',
+  ])
+  assert.deepEqual(
+    skillSectionIssues(
+      [...SECTIONED_SKILL.sections, ...SECTIONED_SKILL.sections],
+      SECTIONED_SKILL.instructions,
+    ),
+    ['section "closing" is declared twice'],
+  )
+  assert.equal(
+    validateSkillYAML({ ...SECTIONED_SKILL, instructions: 'No markers.' }).success,
+    false,
+  )
 })

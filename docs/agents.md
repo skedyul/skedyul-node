@@ -662,6 +662,51 @@ reply:
 
 `reply.requires` uses the same predicate shape as tool `requires`, and its `entity` must be in `entityPolicies`. A rejected send is guidance: the model rewrites or does the missing work, and the run continues.
 
+### Sections
+
+A skill that covers several stages of a conversation carries every stage's rules on every turn. `sections` lets it load only the stage the saved record is in. Each section is a file in the skill folder and a `when` in `skill.yml`. Everything in `instructions.md` is always loaded.
+
+```
+skills/sales/
+  skill.yml
+  instructions.md          # always loaded
+  sections/
+    discovery.md           # loaded while its `when` holds
+    closing.md
+```
+
+```yaml
+sections:
+  - handle: discovery
+    title: Discovery
+    when:
+      none:
+        - { path: state.crm.member.is_qualified, op: eq, value: true }
+  - handle: closing
+    title: Closing
+    when:
+      all:
+        - { path: state.crm.member.membership_status, op: in, value: [prospect, inactive_member] }
+      any:
+        - { path: state.crm.member.is_qualified, op: eq, value: true }
+        - { path: state.crm.member.offer_made, op: notEmpty }
+```
+
+| Key | Purpose |
+|-----|---------|
+| `handle` | Lowercase letters, digits, `-` and `_`. The file is `sections/<handle>.md` |
+| `title` | What the model is told the part is called. Defaults to the handle. Name it the way the rest of the skill refers to it ("Closing (section 8)") |
+| `when` | A list of state-path predicates that must all hold, or `{ all, any, none }`: every `all` predicate holds, at least one `any` predicate holds, and not one `none` predicate holds. Same predicate shape as tool `requires.path` |
+
+How a turn uses them:
+
+- When the skill loads, the sections whose `when` holds on the current record, memory and scratchpad go into the prompt after `instructions.md`, in declared order. A note names the parts that were left out.
+- When a `system:math:evaluate` result or a record write during the turn makes another section's `when` hold, that section's text comes back in that tool result under `skillPartsNowLoaded`. An evaluate result counts before the write that stores it: fields it assigns to `state.crm.*` are read as already set. A section already loaded stays for the rest of the turn.
+- More than one section can be loaded at once, and a state that matches none loads `instructions.md` alone. Keep rules that any state can need in `instructions.md`, and write `when` so that a state which can reach a part within one turn loads it.
+- The run records which sections it loaded, in load order, next to the skills it ran with.
+
+In the stored skill the text of each section sits inside `instructions`, between `<!-- section:<handle> -->` and `<!-- /section:<handle> -->`, so a reader that does not know about sections still gets the whole skill. A section file with no entry in `sections`, or an entry with no file, fails the compile. Sections are rendered with the same templates as the rest of the instructions, from the state at the start of the turn.
+
 ### Tool approval
 
 Set `requiresApproval: true` on a skill tool to halt that call inside a thread. A stored agent tool reference with the same flag is honored when the flag is present. `policies.tools.externalRequiresApproval: true` does the same for every MCP tool on the agent, and `policies.tools.systemRequiresApproval: true` does it for system tools. Omitted flags do not halt existing agents.
