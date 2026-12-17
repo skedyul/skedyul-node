@@ -425,6 +425,24 @@ test('exportSkillYamlToFiles splits instructions, examples, and evaluators', () 
   )
 })
 
+test('exportSkillYamlToFiles writes each declared section to its own file', () => {
+  const files = exportSkillYamlToFiles({
+    handle: 'sales',
+    name: 'Sales',
+    instructions:
+      'Always loaded.\n\n<!-- section:closing -->\nMake the offer.\n<!-- /section:closing -->\n',
+    sections: [
+      {
+        handle: 'closing',
+        when: [{ path: 'state.crm.member.is_qualified', op: 'eq', value: true }],
+      },
+    ],
+  })
+  assert.equal(files['skills/sales/instructions.md'], 'Always loaded.\n')
+  assert.equal(files['skills/sales/sections/closing.md'], 'Make the offer.\n')
+  assert.ok(files['skills/sales/skill.yml']?.includes('handle: closing'))
+})
+
 test('exportAgentYamlToFiles writes scenarios beside agent.yml', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-export-'))
   const files = exportAgentYamlToFiles(

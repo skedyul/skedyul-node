@@ -177,6 +177,153 @@ export const SkillToolRequiresSchema = z.object({
 
 export type SkillToolRequires = z.infer<typeof SkillToolRequiresSchema>
 
+/**
+ * When a skill section applies. A plain list means every predicate holds.
+ * The object form adds `any` (at least one holds) and `none` (not one holds).
+ * Groups left out do not restrict.
+ */
+export const SkillSectionWhenSchema = z.union([
+  z.array(SkillStatePathPredicateSchema).min(1),
+  z
+    .object({
+      all: z.array(SkillStatePathPredicateSchema).optional(),
+      any: z.array(SkillStatePathPredicateSchema).optional(),
+      none: z.array(SkillStatePathPredicateSchema).optional(),
+    })
+    .refine(
+      (when) =>
+        (when.all?.length ?? 0) +
+          (when.any?.length ?? 0) +
+          (when.none?.length ?? 0) >
+        0,
+      { message: 'when needs at least one predicate' },
+    ),
+])
+
+export type SkillSectionWhen = z.infer<typeof SkillSectionWhenSchema>
+
+const SKILL_SECTION_HANDLE = /^[a-z0-9][a-z0-9_-]*$/
+
+/**
+ * A part of a skill's instructions that is in the prompt only while the
+ * saved state matches `when`. Its text is `sections/<handle>.md` in the
+ * skill folder. Everything else in `instructions` is always loaded.
+ */
+export const SkillSectionSchema = z.object({
+  handle: z
+    .string()
+    .regex(SKILL_SECTION_HANDLE, 'lowercase letters, digits, - and _'),
+  /** What the model is told this part is called. Defaults to the handle. */
+  title: z.string().min(1).optional(),
+  when: SkillSectionWhenSchema,
+})
+
+export type SkillSection = z.infer<typeof SkillSectionSchema>
+
+export type SkillSectionWhenGroups = {
+  all: SkillStatePathPredicate[]
+  any: SkillStatePathPredicate[]
+  none: SkillStatePathPredicate[]
+}
+
+/** Both `when` shapes as `{ all, any, none }`. */
+export function normalizeSkillSectionWhen(
+  when: SkillSectionWhen | undefined,
+): SkillSectionWhenGroups {
+  if (!when) return { all: [], any: [], none: [] }
+  if (Array.isArray(when)) return { all: [...when], any: [], none: [] }
+  return {
+    all: [...(when.all ?? [])],
+    any: [...(when.any ?? [])],
+    none: [...(when.none ?? [])],
+  }
+}
+
+/** The comment lines that wrap one section's text inside `instructions`. */
+export function skillSectionMarkers(handle: string): {
+  open: string
+  close: string
+} {
+  return {
+    open: `<!-- section:${handle} -->`,
+    close: `<!-- /section:${handle} -->`,
+  }
+}
+
+const SKILL_SECTION_BLOCK =
+  /[ \t]*<!--\s*section:\s*([a-z0-9][a-z0-9_-]*)\s*-->[ \t]*\n?([\s\S]*?)<!--\s*\/section:\s*\1\s*-->[ \t]*\n?/g
+
+export type SkillSectionText = { handle: string; text: string }
+
+/**
+ * Take the marked sections out of `instructions`.
+ * `core` is what is left: the text every turn loads.
+ */
+export function splitSkillSectionInstructions(instructions: string): {
+  core: string
+  sections: SkillSectionText[]
+} {
+  const sections: SkillSectionText[] = []
+  const core = instructions
+    .replace(SKILL_SECTION_BLOCK, (_block, handle: string, text: string) => {
+      sections.push({ handle, text: text.trim() })
+      return '\n'
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return { core, sections }
+}
+
+/** One `instructions` string: the core text, then each section in its markers. */
+export function joinSkillSectionInstructions(
+  core: string,
+  sections: readonly SkillSectionText[],
+): string {
+  const parts = [core.trim()]
+  for (const section of sections) {
+    const { open, close } = skillSectionMarkers(section.handle)
+    parts.push(`${open}\n${section.text.trim()}\n${close}`)
+  }
+  return `${parts.filter(Boolean).join('\n\n')}\n`
+}
+
+/**
+ * What is wrong between the declared sections and the marked text.
+ * Empty when every declared section has text and every marked block is declared.
+ */
+export function skillSectionIssues(
+  sections: readonly Pick<SkillSection, 'handle'>[] | undefined,
+  instructions: string,
+): string[] {
+  const issues: string[] = []
+  const declared = new Set<string>()
+  for (const section of sections ?? []) {
+    if (declared.has(section.handle)) {
+      issues.push(`section "${section.handle}" is declared twice`)
+    }
+    declared.add(section.handle)
+  }
+  const marked = new Map<string, string>()
+  for (const { handle, text } of splitSkillSectionInstructions(instructions)
+    .sections) {
+    if (marked.has(handle)) {
+      issues.push(`section "${handle}" has its text twice`)
+    }
+    marked.set(handle, text)
+  }
+  for (const handle of declared) {
+    if (!marked.get(handle)) {
+      issues.push(`section "${handle}" has no text`)
+    }
+  }
+  for (const handle of marked.keys()) {
+    if (!declared.has(handle)) {
+      issues.push(`section "${handle}" has text but is not declared in sections`)
+    }
+  }
+  return issues
+}
+
 function entityPredicateFromPath(
   predicate: SkillStatePathPredicate,
 ): EntityCrmPredicate | null {
@@ -708,6 +855,13 @@ export const SkillYAMLSchema = z.object({
   /** Memory ids required before system:message:send. */
   reply: SkillReplySchema.optional(),
 
+  /**
+   * Parts of `instructions` that load only while the saved state matches.
+   * Each one's text is `sections/<handle>.md`; in the stored `instructions`
+   * it sits between `<!-- section:<handle> -->` markers.
+   */
+  sections: z.array(SkillSectionSchema).optional(),
+
   /** Install-scoped settings only this skill references. */
   settings: z.array(SkillSettingSchema).optional(),
 
@@ -751,6 +905,7 @@ export const SkillYAMLV2Schema = z.object({
   evaluators: z.array(SkillEvaluatorSchema).optional(),
   memory: z.array(SkillMemorySchema).optional(),
   reply: SkillReplySchema.optional(),
+  sections: z.array(SkillSectionSchema).optional(),
   settings: z.array(SkillSettingSchema).optional(),
   variables: z.array(SkillVariableSchema).optional(),
   examples: z.array(SkillExampleSchema).optional(),
@@ -910,7 +1065,12 @@ export function validateSkillYAML(skill: unknown): { success: true; data: SkillY
   if (!result.success) {
     return { success: false, error: result.error }
   }
-  const requiresIssues = validateSkillToolRequires(result.data)
+  const requiresIssues = [
+    ...validateSkillToolRequires(result.data),
+    ...skillSectionIssues(result.data.sections, result.data.instructions).map(
+      (message) => ({ path: ['sections'] as (string | number)[], message }),
+    ),
+  ]
   if (requiresIssues.length > 0) {
     return {
       success: false,
