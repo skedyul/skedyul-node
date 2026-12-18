@@ -13,6 +13,7 @@ import type {
   ModelDefinition,
   EntityDefinition,
   AppReportDefinition,
+  AppQueryReportDefinition,
   RelationshipDefinition,
   ChannelDefinition,
   DomainPurposeDefinition,
@@ -58,7 +59,7 @@ export interface ProvisionConfig {
    * Reports shipped with the app. Each one names entities. Variants stay
    * inside the report. Workplaces do not rebuild the layout.
    */
-  reports?: AppReportDefinition[]
+  reports?: Array<AppReportDefinition | AppQueryReportDefinition>
   /** Relationship definitions between INTERNAL models */
   relationships?: RelationshipDefinition[]
   /** Communication channel definitions */

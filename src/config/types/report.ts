@@ -170,3 +170,92 @@ export interface AppReportDefinition {
   sections: AppReportSection[]
   variants?: AppReportVariant[]
 }
+
+/**
+ * Query reports.
+ *
+ * A query report is a number or a series for the whole workplace, such as
+ * bookings per week. It is declared entirely here: installing the app makes
+ * it available, and shipping a new app version changes it.
+ *
+ * The SQL names this app's entities and fields, never a table:
+ *
+ * - `{{@booking}}` is the workplace's table for the `booking` entity, with
+ *   deleted rows left out. Give it an alias: `FROM {{@booking}} b`.
+ * - `{{@booking.start_time}}` is the column mapped to that entity field.
+ *   A relationship handle gives the column holding the related record's id.
+ *   `id`, `created_at` and `updated_at` are always there.
+ * - `{{range_from}}` and `{{range_to}}` are the dates of a `range` argument.
+ *   Write the test as
+ *   `(<expr>)::date >= '{{range_from}}'::date AND (<expr>)::date < '{{range_to}}'::date`
+ *   on one line with single spaces, so "All time" can drop it.
+ * - A `grain` argument swaps the unit of the query's one `date_trunc`.
+ * - `AT TIME ZONE '<any zone>'` is rewritten to the workplace time zone.
+ *
+ * A workplace that has not mapped an entity or field the query names sees
+ * the report as not set up, and the query does not run.
+ */
+export type AppQueryReportUnit = 'count' | 'money' | 'percent' | 'number'
+
+/** The one figure or series the report stands for. */
+export interface AppQueryReportMetric {
+  /**
+   * Stable name of the figure. With the app and report handles it identifies
+   * the same measurement in every installation.
+   */
+  handle: string
+  label: string
+  unit: AppQueryReportUnit
+  /** Set when the metric is one value per period. */
+  period?: 'day' | 'week' | 'month'
+  /**
+   * Over a date range: `sum` adds the periods up, `value` reads the
+   * `number` section's figure.
+   */
+  combine: 'sum' | 'value'
+}
+
+export interface AppQueryReportArg {
+  /** `range` is a date range. `grain` is the period the chart groups by. */
+  kind: 'range' | 'grain'
+  label?: string
+  /**
+   * Starting value. Range: `all`, `YYYY-MM-DD/YYYY-MM-DD`, or a rolling
+   * `preset:` of `today`, `7d`, `4w`, `3m`, `6m`, `12m`, `mtd`, `qtd`, `ytd`.
+   * Grain: `day`, `week`, `month`, `quarter` or `year`.
+   */
+  value: string
+}
+
+export interface AppQueryReportDetail {
+  /** A column of the `number` section's row. */
+  column: string
+  label: string
+  unit?: AppQueryReportUnit
+}
+
+export interface AppQueryReportSection {
+  handle: string
+  /**
+   * `chart`: rows of a period (or a category) and one or more measures.
+   * `number`: one row, read as a single figure.
+   * `table`: rows as they come.
+   */
+  kind: 'chart' | 'number' | 'table'
+  title?: string
+  sql: string
+  /** `number` only: the column that holds the figure. */
+  value?: string
+  /** `number` only: other columns of the row, shown beside the figure. */
+  details?: AppQueryReportDetail[]
+}
+
+export interface AppQueryReportDefinition {
+  kind: 'query'
+  handle: string
+  label: string
+  description?: string
+  metric: AppQueryReportMetric
+  args?: AppQueryReportArg[]
+  sections: AppQueryReportSection[]
+}
