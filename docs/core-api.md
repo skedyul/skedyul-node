@@ -492,6 +492,42 @@ await client.list('member')
 
 ---
 
+## payment
+
+Report payments your provider has taken. The platform records them; it does not charge, refund or pay out. Needs a workplace token (`sk_wkp_*`).
+
+### payment.upsertMany()
+
+```ts
+import { payment } from 'skedyul'
+
+const result = await payment.upsertMany([
+  {
+    externalId: 'ch_123',              // the provider's id; sending it again updates the payment
+    status: 'paid',                    // pending | paid | failed | refunded | partially_refunded
+    amount: 7600,                      // whole minor units: $76.00
+    amountRefunded: 0,
+    currency: 'AUD',
+    occurredAt: '2026-12-06T16:07:58Z',
+    category: 'subscription_payment',  // your provider's own word, not interpreted
+    description: 'Weekly membership',
+    payer: { entity: 'member', match: 'provider-member-id' },
+    metadata: { invoiceId: 'inv_9' },
+  },
+])
+// { created: 1, updated: 0, linked: 1, unlinked: 0, errors: [] }
+```
+
+- **Who paid.** `payer` names one of your entities and that entity's match value. The workplace's mapping for the entity decides which record it is, so you never name a workplace model.
+- **Unknown payers are kept.** A payment whose payer has no record yet is stored and linked on a later call, once the record exists. `unlinked` is how many are still waiting.
+- **Idempotent.** A payment is identified by your installation and `externalId`. Report a refund or a late failure by sending the same `externalId` again with the new `status` and `amountRefunded`.
+- **Amounts are whole minor units.** A failed payment carries the amount that was attempted. `amountRefunded` may not exceed `amount`.
+- At most 500 payments a call (`PAYMENT_UPSERT_MAX_ITEMS`). Items that are refused come back in `errors` by position; the rest are saved.
+
+What the workplace gets: each payer's record carries `lifetime_value`, `payments_count`, `first_paid_at`, `last_paid_at` and `last_payment_status`, kept up to date from the payments, and the Reports page gains lifetime value and revenue reports.
+
+To keep payments current, run a sync tool on a schedule with [`cron.subscribe`](#cron): keep a timestamp cursor, pull one window per call, and return `hasMore` until you are caught up. Re-pull the last few days each run so refunds and late failures arrive.
+
 ## token
 
 Token exchange operations.

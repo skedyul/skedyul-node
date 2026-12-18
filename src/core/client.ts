@@ -1708,6 +1708,91 @@ export const webhook = {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Payments
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type PaymentStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded'
+
+/** A payment as the app reports it. The platform records it; it does not charge or refund. */
+export interface PaymentInput {
+  /** The provider's own id for the payment. Sending it again updates the payment. */
+  externalId: string
+  status: PaymentStatus
+  /**
+   * Whole minor units of the currency: `7600` for $76.00. For a failed
+   * payment, the amount that was attempted.
+   */
+  amount: number
+  /** Minor units refunded so far. Never more than `amount`. */
+  amountRefunded?: number
+  /** ISO 4217 code, such as `AUD`. */
+  currency: string
+  /** When it was paid or attempted, as an ISO date-time with a zone. */
+  occurredAt: string
+  /** The provider's own word for what it was for, such as `subscription_payment`. */
+  category?: string
+  description?: string
+  /**
+   * Who paid: one of this app's entities and that entity's match value. The
+   * workplace's mapping for the entity decides which record it is. A payment
+   * whose payer is not known yet is kept and linked when the record exists.
+   */
+  payer?: { entity: string; match: string }
+  /** Provider details worth keeping, such as a plan or invoice id. */
+  metadata?: Record<string, unknown>
+}
+
+export interface PaymentUpsertResult {
+  created: number
+  updated: number
+  /** Payments now attached to a record, including ones that were waiting. */
+  linked: number
+  /** Payments from this installation still waiting for their record. */
+  unlinked: number
+  /** Items that were refused, by their position in the call. */
+  errors: Array<{ index: number; error: string }>
+}
+
+/** The most payments one `payment.upsertMany` call takes. */
+export const PAYMENT_UPSERT_MAX_ITEMS = 500
+
+export const payment = {
+  /**
+   * Report payments this app's provider has taken. Needs a workplace token
+   * (`sk_wkp_*`), like the other calls an installation makes.
+   *
+   * Each payer's record then carries their lifetime value, payment count and
+   * last payment, and the workplace gets lifetime value and revenue reports.
+   *
+   * @example
+   * ```ts
+   * await payment.upsertMany([
+   *   {
+   *     externalId: charge.id,
+   *     status: 'paid',
+   *     amount: 7600,
+   *     currency: 'AUD',
+   *     occurredAt: '2026-12-06T16:07:58Z',
+   *     category: 'subscription_payment',
+   *     payer: { entity: 'member', match: charge.memberId },
+   *   },
+   * ])
+   * ```
+   */
+  async upsertMany(items: PaymentInput[]): Promise<PaymentUpsertResult> {
+    const { data } = await callCore<PaymentUpsertResult>('payment.upsertMany', {
+      items: items as unknown as Record<string, unknown>[],
+    })
+    return data
+  },
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Cron Client
 // ─────────────────────────────────────────────────────────────────────────────
 
