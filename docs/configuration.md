@@ -1060,6 +1060,65 @@ export { default as phoneNumbers } from './phone-numbers/page'
 
 ---
 
+## Reports
+
+`provision.reports` holds the reports a workplace gets when it installs the app. There are two shapes, both made with `defineReport`.
+
+A **per-record report** has a `subject` entity and prints one record, such as a lab result.
+
+A **query report** has `kind: 'query'` and is a number or a series for the whole workplace, such as bookings per week. It appears on the workplace's Reports page and can be a dashboard tile. Nothing is stored on install: the platform reads the definition from the installed app version each time, so shipping a new version changes the report everywhere.
+
+```ts
+import { defineReport } from 'skedyul'
+
+export default defineReport({
+  kind: 'query',
+  handle: 'bookings_per_week',
+  label: 'Bookings per week',
+  description: 'Bookings held, by the week of the class.',
+  metric: { handle: 'bookings', label: 'Bookings', unit: 'count', period: 'week', combine: 'sum' },
+  args: [
+    { kind: 'range', value: 'preset:3m' },
+    { kind: 'grain', value: 'week' },
+  ],
+  sections: [
+    {
+      handle: 'series',
+      kind: 'chart',
+      sql: `
+        SELECT date_trunc('week', b.{{@booking.start_time}} AT TIME ZONE 'UTC') AS period,
+               count(*) AS bookings
+        FROM {{@booking}} b
+        WHERE b.{{@booking.status}} <> 'CANCELLED'
+          AND (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date >= '{{range_from}}'::date AND (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date < '{{range_to}}'::date
+        GROUP BY 1 ORDER BY 1`,
+    },
+  ],
+})
+```
+
+The SQL names your entities and fields, never a table. Each workplace maps them to its own models, so the same report runs everywhere the app is installed.
+
+| In the SQL | Becomes |
+| --- | --- |
+| `{{@booking}}` | The workplace's table for the `booking` entity, without deleted rows. Give it an alias. |
+| `{{@booking.start_time}}` | The column mapped to that entity field. A relationship handle gives the related record's id. `id`, `created_at` and `updated_at` always exist. |
+| `{{range_from}}`, `{{range_to}}` | The dates of the `range` argument. Keep the two-sided test on one line, as above, so "All time" can drop it. |
+| `date_trunc('week', …)` | The unit follows the `grain` argument. Use one `date_trunc` per query. |
+| `AT TIME ZONE '…'` | The workplace's time zone, whatever zone you write. |
+
+Sections:
+
+| `kind` | Rows | Shown as |
+| --- | --- | --- |
+| `chart` | A period or category column and one or more measures | A chart, with the rows under it |
+| `number` | One row. `value` names the column holding the figure; `details` lists other columns to show beside it | A single figure |
+| `table` | Any | A table |
+
+`metric` says what the report measures: a stable `handle`, a `unit` (`count`, `money`, `percent`, `number`), the `period` when it is a series, and `combine` (`sum` to add periods up over a date range, `value` to read the `number` section). Keep `metric.handle` stable across versions: it is what identifies the same measurement in every installation.
+
+A workplace that has not mapped an entity or field the SQL names sees the report as not set up, and the query does not run.
+
 ## Navigation
 
 Define base navigation using `defineNavigation`:
