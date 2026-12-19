@@ -38,7 +38,7 @@ export {
   webhook,
   cron,
   payment,
-  PAYMENT_UPSERT_MAX_ITEMS,
+  PAYMENT_CREATE_MAX_ITEMS,
   event,
   ai,
   call,
@@ -90,7 +90,7 @@ export type {
   // Payment types
   PaymentInput,
   PaymentStatus,
-  PaymentUpsertResult,
+  PaymentCreateResult,
   CronSubscriptionItem,
   CronListOptions,
   EventCreateResult,
