@@ -1115,6 +1115,48 @@ Sections:
 | `number` | One row. `value` names the column holding the figure; `details` lists other columns to show beside it | A single figure |
 | `table` | Any | A table |
 
+A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows.
+
+### Choices
+
+A `choice` argument lets a person pick between options the report declares. Each option carries the SQL it stands for, and `{{<key>}}` in a section's SQL becomes the picked option's `sql`. Only a declared option can be picked, so nothing a person types reaches the query.
+
+A category bar chart is drawn largest first. `chart: { order: 'as_returned' }` keeps the order of your rows, which is what a "bottom performers" list needs.
+
+```ts
+defineReport({
+  kind: 'query',
+  handle: 'class_attendance',
+  label: 'Class attendance',
+  metric: { handle: 'attendance', label: 'Attended', unit: 'count', combine: 'value' },
+  args: [
+    {
+      kind: 'choice',
+      key: 'show',
+      label: 'Show',
+      value: 'top',
+      options: [
+        { value: 'top', label: 'Top performers', sql: 'attended DESC' },
+        { value: 'bottom', label: 'Bottom performers', sql: 'attended ASC' },
+      ],
+    },
+  ],
+  sections: [
+    {
+      handle: 'ranked',
+      kind: 'chart',
+      chart: { order: 'as_returned' },
+      sql: `
+        SELECT c.{{@class.name}} AS class, count(b.id) AS attended
+        FROM {{@class}} c LEFT JOIN {{@booking}} b ON b.{{@booking.class}} = c.id
+        GROUP BY 1 ORDER BY {{show}} LIMIT 5`,
+    },
+  ],
+})
+```
+
+An option's `sql` is a short fragment: letters, digits, `_`, spaces, `, . " ( )` and the operators `= < > ! + - * /`, 200 characters at most. Single quotes, `;`, comments and `{{` are refused, and a report with a choice that breaks these rules is not loaded. A `key` is lowercase letters, digits and `_`, and cannot be a name the platform uses (`range`, `range_from`, `range_to`, `grain`, `time_column`, `record`, `highlight`, `test_report_id`).
+
 `metric` says what the report measures: a stable `handle`, a `unit` (`count`, `money`, `percent`, `number`), the `period` when it is a series, and `combine` (`sum` to add periods up over a date range, `value` to read the `number` section). Keep `metric.handle` stable across versions: it is what identifies the same measurement in every installation.
 
 A workplace that has not mapped an entity or field the SQL names sees the report as not set up, and the query does not run.

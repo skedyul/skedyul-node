@@ -190,6 +190,8 @@ export interface AppReportDefinition {
  *   `(<expr>)::date >= '{{range_from}}'::date AND (<expr>)::date < '{{range_to}}'::date`
  *   on one line with single spaces, so "All time" can drop it.
  * - A `grain` argument swaps the unit of the query's one `date_trunc`.
+ * - `{{<key>}}` is the `sql` of the picked option of the `choice` argument
+ *   with that key. Nothing else can be put there.
  * - `AT TIME ZONE '<any zone>'` is rewritten to the workplace time zone.
  *
  * A workplace that has not mapped an entity or field the query names sees
@@ -215,7 +217,7 @@ export interface AppQueryReportMetric {
   combine: 'sum' | 'value'
 }
 
-export interface AppQueryReportArg {
+export interface AppQueryReportRangeOrGrainArg {
   /** `range` is a date range. `grain` is the period the chart groups by. */
   kind: 'range' | 'grain'
   label?: string
@@ -225,6 +227,52 @@ export interface AppQueryReportArg {
    * Grain: `day`, `week`, `month`, `quarter` or `year`.
    */
   value: string
+}
+
+export interface AppQueryReportChoiceOption {
+  value: string
+  label: string
+  /**
+   * What replaces `{{<key>}}` when this option is picked. A short fragment
+   * (200 characters at most) of letters, digits, `_`, spaces, `, . " ( )` and
+   * the operators `= < > ! + - * /`. No single quotes, `;`, comments or
+   * `{{`. It is never sent to the browser.
+   */
+  sql: string
+}
+
+/**
+ * A pick from options the report declares, such as top or bottom performers.
+ * The person only ever chooses one of `options`: no text of theirs reaches
+ * the SQL.
+ */
+export interface AppQueryReportChoiceArg {
+  kind: 'choice'
+  /**
+   * Names the `{{<key>}}` token: lowercase letters, digits and `_`, starting
+   * with a letter, 31 characters at most. Not `range`, `range_from`,
+   * `range_to`, `grain`, `time_column`, `record`, `highlight` or
+   * `test_report_id`.
+   */
+  key: string
+  label: string
+  /** The `value` of the option the report starts on. */
+  value: string
+  options: AppQueryReportChoiceOption[]
+}
+
+export type AppQueryReportArg =
+  | AppQueryReportRangeOrGrainArg
+  | AppQueryReportChoiceArg
+
+/** What the chart would otherwise decide for itself. */
+export interface AppQueryReportChart {
+  mark?: 'bar' | 'line' | 'area'
+  /**
+   * A category bar chart is drawn largest first. `as_returned` keeps the
+   * order of the SQL's rows instead.
+   */
+  order?: 'as_returned'
 }
 
 export interface AppQueryReportDetail {
@@ -244,10 +292,21 @@ export interface AppQueryReportSection {
   kind: 'chart' | 'number' | 'table'
   title?: string
   sql: string
-  /** `number` only: the column that holds the figure. */
+  /**
+   * The column that holds the section's figure. Required on `number`. On a
+   * `chart` it states the figure the chart comes to, shown with the chart.
+   */
   value?: string
-  /** `number` only: other columns of the row, shown beside the figure. */
+  /**
+   * Which row holds the figure. `row` (the default) is the first row.
+   * `latest` is the row of the chart's last period, or the last row when the
+   * rows have no period.
+   */
+  read?: 'row' | 'latest'
+  /** Other columns of the figure's row, shown beside it. */
   details?: AppQueryReportDetail[]
+  /** `chart` only. */
+  chart?: AppQueryReportChart
 }
 
 export interface AppQueryReportDefinition {

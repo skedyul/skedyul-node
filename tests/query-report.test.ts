@@ -39,6 +39,43 @@ const query: AppQueryReportDefinition = defineReport({
   ],
 })
 
+// A choice argument, a chart kept in row order and a figure read from the
+// chart's latest period.
+const shaped: AppQueryReportDefinition = defineReport({
+  kind: 'query',
+  handle: 'class_attendance',
+  label: 'Class attendance',
+  metric: { handle: 'attendance', label: 'Attended', unit: 'count', combine: 'value' },
+  args: [
+    { kind: 'range', value: 'preset:3m' },
+    {
+      kind: 'choice',
+      key: 'show',
+      label: 'Show',
+      value: 'top',
+      options: [
+        { value: 'top', label: 'Top performers', sql: 'attended DESC' },
+        { value: 'bottom', label: 'Bottom performers', sql: 'attended ASC' },
+      ],
+    },
+  ],
+  sections: [
+    {
+      handle: 'ranked',
+      kind: 'chart',
+      chart: { mark: 'bar', order: 'as_returned' },
+      sql: 'SELECT c.{{@class.name}} AS class, count(*) AS attended FROM {{@class}} c GROUP BY 1 ORDER BY {{show}} LIMIT 5',
+    },
+    {
+      handle: 'by_month',
+      kind: 'chart',
+      value: 'attended',
+      read: 'latest',
+      sql: "SELECT date_trunc('month', c.{{@class.start_time}}) AS period, count(*) AS attended FROM {{@class}} c GROUP BY 1",
+    },
+  ],
+})
+
 test('defineReport returns a query report unchanged', () => {
   assert.equal(query.kind, 'query')
   assert.equal(query.metric.handle, 'bookings')
@@ -48,4 +85,11 @@ test('defineReport returns a query report unchanged', () => {
 test('provision takes both report shapes side by side', () => {
   const provision: ProvisionConfig = { reports: [perRecord, query] }
   assert.equal(provision.reports?.length, 2)
+})
+
+test('a query report keeps its choice, chart order and latest figure', () => {
+  const choice = shaped.args?.find((arg) => arg.kind === 'choice')
+  assert.equal(choice?.kind === 'choice' ? choice.options[1]?.sql : '', 'attended ASC')
+  assert.deepEqual(shaped.sections[0]?.chart, { mark: 'bar', order: 'as_returned' })
+  assert.equal(shaped.sections[1]?.read, 'latest')
 })
