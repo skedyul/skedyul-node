@@ -401,6 +401,34 @@ Events must be declared in `skedyul.config.ts` under `events` to appear in the c
 
 ---
 
+## Time windows (`skedyul time-windows`)
+
+A window is weekly (business hours) or one-off (a holiday, a sale) and only says when. What an agent does in it is set for each agent. Name windows by handle or id, and agents by handle, id or name.
+
+| Command | Description |
+|---------|-------------|
+| `list` | List the workplace's windows and the agents that follow each |
+| `create <name>` | Create a window: `--from`/`--to`/`--hours`, or `--weekly` |
+| `update <window>` | Change a window, for every agent that follows it |
+| `archive <window>` | Remove a window no agent follows |
+| `get --agent <agent>` | Show an agent's windows, in order |
+| `attach <window> --agent <agent>` | Follow a window |
+| `set <window> --agent <agent>` | Change what the agent does in it (`--outside` for outside them all) |
+| `detach <window> --agent <agent>` | Stop following a window |
+| `order <window>… --agent <agent>` | Set which window wins when several are on |
+
+```bash
+skedyul time-windows create "Christmas break" --from 2026-12-25 --to 2026-12-27 --timezone Australia/Sydney -w <subdomain>
+skedyul time-windows attach christmas_break --agent sales --mode ack_and_schedule -w <subdomain>
+skedyul time-windows set --outside --agent sales --mode schedule_only -w <subdomain>
+```
+
+`--mode` is `immediate`, `ack_and_schedule`, `schedule_only` or `ack_only`. If the agent's messages need approval, its acknowledgements do too, unless you pass `--approve-ack no`.
+
+The same actions are available at `/api/cli/time-windows` and as the `time_windows_*` MCP tools.
+
+---
+
 ## App deployments (`skedyul apps`)
 
 Inspect a platform deployment (build + provision) by id:

@@ -22,6 +22,7 @@ import { chatCommand } from './commands/chat'
 import { skillsCommand } from './commands/skills'
 import { workflowsCommand } from './commands/workflows'
 import { eventCommand } from './commands/event'
+import { timeWindowsCommand } from './commands/time-windows'
 import { appsCommand } from './commands/apps'
 
 const args = process.argv.slice(2)
@@ -56,6 +57,7 @@ COMMANDS
   skills     Manage skills (list, get, deploy, publish, versions, delete)
   workflows  Manage workflows (list, get, deploy, run, publish, pull)
   event        Emit test app events to the event bus (CLI testing)
+  time-windows Manage time windows and the agents that follow them
   apps       Inspect app deployments and build logs
   dev        Development tools for building and testing apps locally
 
@@ -288,6 +290,11 @@ async function main(): Promise<void> {
 
   if (command === 'event') {
     await eventCommand(args.slice(1))
+    return
+  }
+
+  if (command === 'time-windows') {
+    await timeWindowsCommand(args.slice(1))
     return
   }
 
