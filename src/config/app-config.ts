@@ -44,6 +44,24 @@ export type {
  * Provision configuration - auto-synced when app version is deployed.
  * This is configured by developers and shared across all installations.
  */
+/**
+ * A payment provider this app reports payments from. Declared providers exist
+ * for an installation from the moment the app is installed.
+ */
+export interface PaymentProviderDefinition {
+  /** Lower-case handle, the one `payment.create` names as `provider`. */
+  handle: string
+  /** Shown to people in place of the handle. */
+  name: string
+  /** What the provider's id for a payer is called. Shown to people. */
+  identifierLabel?: string
+  /**
+   * Name of this app's tool that imports past payments. It is called once per
+   * window with the cursor it last returned, and returns `{ cursor, hasMore }`.
+   */
+  importTool?: string
+}
+
 export interface ProvisionConfig {
   /** Global environment variables (developer-level, shared across all installs) */
   env?: EnvSchema
@@ -60,6 +78,11 @@ export interface ProvisionConfig {
    * inside the report. Workplaces do not rebuild the layout.
    */
   reports?: Array<AppReportDefinition | AppQueryReportDefinition>
+  /**
+   * Payment providers this app reports payments from. Each is added to an
+   * installation when the app is installed.
+   */
+  paymentProviders?: PaymentProviderDefinition[]
   /** Relationship definitions between INTERNAL models */
   relationships?: RelationshipDefinition[]
   /** Communication channel definitions */

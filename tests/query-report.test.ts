@@ -45,6 +45,7 @@ const shaped: AppQueryReportDefinition = defineReport({
   kind: 'query',
   handle: 'class_attendance',
   label: 'Class attendance',
+  source: 'crm',
   metric: { handle: 'attendance', label: 'Attended', unit: 'count', combine: 'value' },
   args: [
     { kind: 'range', value: 'preset:3m' },
@@ -73,6 +74,15 @@ const shaped: AppQueryReportDefinition = defineReport({
       read: 'latest',
       sql: "SELECT date_trunc('month', c.{{@class.start_time}}) AS period, count(*) AS attended FROM {{@class}} c GROUP BY 1",
     },
+    {
+      handle: 'by_level',
+      kind: 'chart',
+      chart: { stack: true },
+      value: 'weeks',
+      unit: 'number',
+      label: 'Weeks running',
+      sql: "SELECT date_trunc('month', c.{{@class.start_time}}) AS period, c.{{@class.level}} AS level, count(*) AS weeks FROM {{@class}} c GROUP BY 1, 2",
+    },
   ],
 })
 
@@ -92,4 +102,11 @@ test('a query report keeps its choice, chart order and latest figure', () => {
   assert.equal(choice?.kind === 'choice' ? choice.options[1]?.sql : '', 'attended ASC')
   assert.deepEqual(shaped.sections[0]?.chart, { mark: 'bar', order: 'as_returned' })
   assert.equal(shaped.sections[1]?.read, 'latest')
+})
+
+test('a query report keeps its source, a stacked chart and a section figure of its own', () => {
+  assert.equal(shaped.source, 'crm')
+  assert.deepEqual(shaped.sections[2]?.chart, { stack: true })
+  assert.equal(shaped.sections[2]?.unit, 'number')
+  assert.equal(shaped.sections[2]?.label, 'Weeks running')
 })

@@ -1,7 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PAYMENT_CREATE_MAX_ITEMS, payment } from '../src'
-import type { PaymentInput, PaymentCreateResult } from '../src'
+import type {
+  PaymentInput,
+  PaymentCreateResult,
+  PaymentProviderDefinition,
+  ProvisionConfig,
+} from '../src'
 
 // Typed so the test stops compiling if the reported shape changes.
 const paid: PaymentInput = {
@@ -44,4 +49,17 @@ test('payment.create posts the items to the core API and returns the counts', as
 
 test('the call limit matches the platform', () => {
   assert.equal(PAYMENT_CREATE_MAX_ITEMS, 500)
+})
+
+test('a provision config declares payment providers', () => {
+  // Typed so the test stops compiling if the declared shape changes.
+  const provider: PaymentProviderDefinition = {
+    handle: 'cardco',
+    name: 'CardCo',
+    identifierLabel: 'CardCo customer ID',
+    importTool: 'import_payments',
+  }
+  const provision: ProvisionConfig = { paymentProviders: [provider, { handle: 'cash', name: 'Cash' }] }
+  assert.equal(provision.paymentProviders?.length, 2)
+  assert.equal(provision.paymentProviders?.[0]?.importTool, 'import_payments')
 })

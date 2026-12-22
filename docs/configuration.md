@@ -1115,7 +1115,15 @@ Sections:
 | `number` | One row. `value` names the column holding the figure; `details` lists other columns to show beside it | A single figure |
 | `table` | Any | A table |
 
-A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows.
+A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows. `chart: { stack: true }` stacks the series of a chart whose rows are a period, a series label and a number.
+
+A section's figure takes its unit and label from `metric`. Give the section its own `unit` and `label` when it measures something else, such as a weeks figure in a report whose chart is a percent.
+
+When a chart's category or series column is an option field selected under its own handle (`m.{{@member.lost_reason}} AS lost_reason`), the chart shows the workplace's option labels and colours.
+
+`source: 'crm'` lists the report under CRM on the Reports page instead of under your app. Use it for a report about the workplace's own records.
+
+`{{#…}}` names a table of the platform's own. Only the reports the platform ships can read those. An app report that uses it is not loaded.
 
 ### Choices
 
@@ -1160,6 +1168,29 @@ An option's `sql` is a short fragment: letters, digits, `_`, spaces, `, . " ( )`
 `metric` says what the report measures: a stable `handle`, a `unit` (`count`, `money`, `percent`, `number`), the `period` when it is a series, and `combine` (`sum` to add periods up over a date range, `value` to read the `number` section). Keep `metric.handle` stable across versions: it is what identifies the same measurement in every installation.
 
 A workplace that has not mapped an entity or field the SQL names sees the report as not set up, and the query does not run.
+
+## Payment providers
+
+`provision.paymentProviders` lists the payment providers the app reports payments from. Each one is added to an installation when the app is installed, so it shows under Settings › Payments before the first payment arrives.
+
+```ts
+const config: ProvisionConfig = {
+  paymentProviders: [
+    {
+      handle: 'cardco',                  // the `provider` you pass to payment.create
+      name: 'CardCo',
+      identifierLabel: 'CardCo customer ID',
+      importTool: 'import_payments',
+    },
+  ],
+}
+```
+
+- `handle` is a lower-case handle (letters, digits, `_`, `-`). An entry with an invalid handle or no name is ignored.
+- `identifierLabel` is what the provider's id for a payer is called. People see it.
+- `importTool` names a tool of this app that imports past payments. The workplace starts it from the provider's page. The platform calls it one window at a time with the `cursor` it last returned, until it returns `hasMore: false`. Return `{ cursor, hasMore }`. Two more fields are shown to people while it runs: `to`, the date the import has reached, and `reported`, the payments reported so far in this import (carry the running total in your cursor). Return `rate_limited: true` to be called again a minute later, from the cursor you return with it or else the same one. A run stops after 1000 calls.
+
+A provider that is removed from the config stays on existing installations, with its payments.
 
 ## Navigation
 

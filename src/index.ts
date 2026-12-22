@@ -522,6 +522,7 @@ export type {
   SkedyulConfig,
   SerializableSkedyulConfig,
   ProvisionConfig,
+  PaymentProviderDefinition,
   AppReportDefinition,
   AppQueryReportDefinition,
   AppQueryReportSection,

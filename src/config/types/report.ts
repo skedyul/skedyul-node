@@ -193,6 +193,8 @@ export interface AppReportDefinition {
  * - `{{<key>}}` is the `sql` of the picked option of the `choice` argument
  *   with that key. Nothing else can be put there.
  * - `AT TIME ZONE '<any zone>'` is rewritten to the workplace time zone.
+ * - `{{#…}}` names a table of the platform's own. Only reports the platform
+ *   ships can read those: an app report that uses it is not loaded.
  *
  * A workplace that has not mapped an entity or field the query names sees
  * the report as not set up, and the query does not run.
@@ -273,6 +275,12 @@ export interface AppQueryReportChart {
    * order of the SQL's rows instead.
    */
   order?: 'as_returned'
+  /**
+   * Rows of a period, a series label and a number: stack the series, as
+   * bars for a few periods and an area for many. Without it only a
+   * single-select field's values stack.
+   */
+  stack?: boolean
 }
 
 export interface AppQueryReportDetail {
@@ -305,6 +313,12 @@ export interface AppQueryReportSection {
   read?: 'row' | 'latest'
   /** Other columns of the figure's row, shown beside it. */
   details?: AppQueryReportDetail[]
+  /**
+   * The unit and label of this section's figure, when they are not the
+   * report's `metric`: a weeks figure beside a percent chart.
+   */
+  unit?: AppQueryReportUnit
+  label?: string
   /** `chart` only. */
   chart?: AppQueryReportChart
 }
@@ -314,6 +328,11 @@ export interface AppQueryReportDefinition {
   handle: string
   label: string
   description?: string
+  /**
+   * `crm`: the report is about the workplace's own records, so the Reports
+   * page lists it under CRM instead of under this app.
+   */
+  source?: 'crm'
   metric: AppQueryReportMetric
   args?: AppQueryReportArg[]
   sections: AppQueryReportSection[]

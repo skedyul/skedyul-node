@@ -523,7 +523,7 @@ const result = await payment.create([
 
 It works the way a channel reports a message: the channel is the provider, the sender's address is the identifier.
 
-- **The provider.** `provider` is a handle you choose. The first payment that names it creates the provider for your installation; there is nothing to declare in config.
+- **The provider.** `provider` is a handle you choose. The first payment that names it creates the provider for your installation; declaring it is optional. A provider listed in [`provision.paymentProviders`](./configuration.md#payment-providers) exists from install, with its name, and can offer an import of past payments.
 - **Who paid.** `identifier` is the provider's own id for the payer. The first payment for an identifier creates a payer, with a contact named from `name` (or the identifier). Later payments with the same identifier belong to the same payer. A payment always has a payer, so skip a transaction your provider gives no payer id for.
 - **Idempotent.** A payment is identified by its provider and `externalId`. Report a refund or a late failure by sending the same `externalId` again with the new `status` and `amountRefunded`.
 - **Amounts are whole minor units.** A failed payment carries the amount that was attempted. `amountRefunded` may not exceed `amount`.
