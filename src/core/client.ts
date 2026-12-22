@@ -1708,6 +1708,101 @@ export const webhook = {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Payments
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type PaymentStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'refunded'
+  | 'partially_refunded'
+
+/** A payment as the app reports it. The platform records it; it does not charge or refund. */
+export interface PaymentInput {
+  /**
+   * Your handle for the payment provider, such as `stripe`: lower-case
+   * letters, digits, `_` and `-`. The provider is created for the
+   * installation the first time you name it.
+   */
+  provider: string
+  /** The provider's name as people should read it. Defaults to the handle. */
+  providerName?: string
+  /**
+   * The provider's id for who paid, such as its customer id. Every payment
+   * with the same identifier belongs to the same payer.
+   */
+  identifier: string
+  /** The payer's name as the provider has it. Used when the payer is new. */
+  name?: string
+  /** The provider's own id for the payment. Sending it again updates the payment. */
+  externalId: string
+  status: PaymentStatus
+  /**
+   * Whole minor units of the currency: `7600` for $76.00. For a failed
+   * payment, the amount that was attempted.
+   */
+  amount: number
+  /** Minor units refunded so far. Never more than `amount`. */
+  amountRefunded?: number
+  /** ISO 4217 code, such as `AUD`. */
+  currency: string
+  /** When it was paid or attempted, as an ISO date-time with a zone. */
+  occurredAt: string
+  /** The provider's own word for what it was for, such as `subscription_payment`. */
+  category?: string
+  description?: string
+  /** Provider details worth keeping, such as a plan or invoice id. */
+  metadata?: Record<string, unknown>
+}
+
+export interface PaymentCreateResult {
+  created: number
+  updated: number
+  /** Payers seen for the first time in this call. */
+  payersCreated: number
+  /** Items that were refused, by their position in the call. */
+  errors: Array<{ index: number; error: string }>
+}
+
+/** The most payments one `payment.create` call takes. */
+export const PAYMENT_CREATE_MAX_ITEMS = 500
+
+export const payment = {
+  /**
+   * Report payments a provider has taken. Needs a workplace token
+   * (`sk_wkp_*`), like the other calls an installation makes.
+   *
+   * Each payment names its provider and the provider's identifier for who
+   * paid. The platform keeps one payer per identifier, with their lifetime
+   * value, and the workplace gets lifetime value and revenue reports.
+   *
+   * @example
+   * ```ts
+   * await payment.create([
+   *   {
+   *     provider: 'stripe',
+   *     identifier: charge.customerId,
+   *     name: charge.customerName,
+   *     externalId: charge.id,
+   *     status: 'paid',
+   *     amount: 7600,
+   *     currency: 'AUD',
+   *     occurredAt: '2026-12-06T16:07:58Z',
+   *     category: 'subscription_payment',
+   *   },
+   * ])
+   * ```
+   */
+  async create(items: PaymentInput[]): Promise<PaymentCreateResult> {
+    const { data } = await callCore<PaymentCreateResult>('payment.create', {
+      items: items as unknown as Record<string, unknown>[],
+    })
+    return data
+  },
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Cron Client
 // ─────────────────────────────────────────────────────────────────────────────
 

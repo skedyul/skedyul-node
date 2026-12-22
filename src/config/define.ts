@@ -27,7 +27,10 @@ import type { EnvSchema } from './types/env'
 import type { NavigationConfig } from './types/navigation'
 import type { SetupStepDefinition } from './types/setup'
 import type { BatchOperationDefinition } from './types/batch-operation'
-import type { AppReportDefinition } from './types/report'
+import type {
+  AppQueryReportDefinition,
+  AppReportDefinition,
+} from './types/report'
 
 /**
  * Define a model with full type safety.
@@ -272,6 +275,33 @@ export function defineBatchOperation(
  *   variants: [{ key: '622', groups: [] }, { fallback: true, groups: [] }],
  * })
  */
-export function defineReport(report: AppReportDefinition): AppReportDefinition {
+export function defineReport(report: AppReportDefinition): AppReportDefinition
+/**
+ * Define a query report: a number or a series for the whole workplace.
+ * See `AppQueryReportDefinition` for what the SQL may name.
+ *
+ * @example
+ * export default defineReport({
+ *   kind: 'query',
+ *   handle: 'bookings_per_week',
+ *   label: 'Bookings per week',
+ *   metric: { handle: 'bookings', label: 'Bookings', unit: 'count', period: 'week', combine: 'sum' },
+ *   args: [{ kind: 'range', value: 'preset:3m' }, { kind: 'grain', value: 'week' }],
+ *   sections: [{
+ *     handle: 'series',
+ *     kind: 'chart',
+ *     sql: `SELECT date_trunc('week', b.{{@booking.start_time}} AT TIME ZONE 'UTC') AS period, count(*) AS bookings
+ *           FROM {{@booking}} b
+ *           WHERE (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date >= '{{range_from}}'::date AND (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date < '{{range_to}}'::date
+ *           GROUP BY 1 ORDER BY 1`,
+ *   }],
+ * })
+ */
+export function defineReport(
+  report: AppQueryReportDefinition,
+): AppQueryReportDefinition
+export function defineReport(
+  report: AppReportDefinition | AppQueryReportDefinition,
+): AppReportDefinition | AppQueryReportDefinition {
   return report
 }

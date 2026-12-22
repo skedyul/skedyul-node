@@ -170,3 +170,170 @@ export interface AppReportDefinition {
   sections: AppReportSection[]
   variants?: AppReportVariant[]
 }
+
+/**
+ * Query reports.
+ *
+ * A query report is a number or a series for the whole workplace, such as
+ * bookings per week. It is declared entirely here: installing the app makes
+ * it available, and shipping a new app version changes it.
+ *
+ * The SQL names this app's entities and fields, never a table:
+ *
+ * - `{{@booking}}` is the workplace's table for the `booking` entity, with
+ *   deleted rows left out. Give it an alias: `FROM {{@booking}} b`.
+ * - `{{@booking.start_time}}` is the column mapped to that entity field.
+ *   A relationship handle gives the column holding the related record's id.
+ *   `id`, `created_at` and `updated_at` are always there.
+ * - `{{range_from}}` and `{{range_to}}` are the dates of a `range` argument.
+ *   Write the test as
+ *   `(<expr>)::date >= '{{range_from}}'::date AND (<expr>)::date < '{{range_to}}'::date`
+ *   on one line with single spaces, so "All time" can drop it.
+ * - A `grain` argument swaps the unit of the query's one `date_trunc`.
+ * - `{{<key>}}` is the `sql` of the picked option of the `choice` argument
+ *   with that key. Nothing else can be put there.
+ * - `AT TIME ZONE '<any zone>'` is rewritten to the workplace time zone.
+ * - `{{#…}}` names a table of the platform's own. Only reports the platform
+ *   ships can read those: an app report that uses it is not loaded.
+ *
+ * A workplace that has not mapped an entity or field the query names sees
+ * the report as not set up, and the query does not run.
+ */
+export type AppQueryReportUnit = 'count' | 'money' | 'percent' | 'number'
+
+/** The one figure or series the report stands for. */
+export interface AppQueryReportMetric {
+  /**
+   * Stable name of the figure. With the app and report handles it identifies
+   * the same measurement in every installation.
+   */
+  handle: string
+  label: string
+  unit: AppQueryReportUnit
+  /** Set when the metric is one value per period. */
+  period?: 'day' | 'week' | 'month'
+  /**
+   * Over a date range: `sum` adds the periods up, `value` reads the
+   * `number` section's figure.
+   */
+  combine: 'sum' | 'value'
+}
+
+export interface AppQueryReportRangeOrGrainArg {
+  /** `range` is a date range. `grain` is the period the chart groups by. */
+  kind: 'range' | 'grain'
+  label?: string
+  /**
+   * Starting value. Range: `all`, `YYYY-MM-DD/YYYY-MM-DD`, or a rolling
+   * `preset:` of `today`, `7d`, `4w`, `3m`, `6m`, `12m`, `mtd`, `qtd`, `ytd`.
+   * Grain: `day`, `week`, `month`, `quarter` or `year`.
+   */
+  value: string
+}
+
+export interface AppQueryReportChoiceOption {
+  value: string
+  label: string
+  /**
+   * What replaces `{{<key>}}` when this option is picked. A short fragment
+   * (200 characters at most) of letters, digits, `_`, spaces, `, . " ( )` and
+   * the operators `= < > ! + - * /`. No single quotes, `;`, comments or
+   * `{{`. It is never sent to the browser.
+   */
+  sql: string
+}
+
+/**
+ * A pick from options the report declares, such as top or bottom performers.
+ * The person only ever chooses one of `options`: no text of theirs reaches
+ * the SQL.
+ */
+export interface AppQueryReportChoiceArg {
+  kind: 'choice'
+  /**
+   * Names the `{{<key>}}` token: lowercase letters, digits and `_`, starting
+   * with a letter, 31 characters at most. Not `range`, `range_from`,
+   * `range_to`, `grain`, `time_column`, `record`, `highlight` or
+   * `test_report_id`.
+   */
+  key: string
+  label: string
+  /** The `value` of the option the report starts on. */
+  value: string
+  options: AppQueryReportChoiceOption[]
+}
+
+export type AppQueryReportArg =
+  | AppQueryReportRangeOrGrainArg
+  | AppQueryReportChoiceArg
+
+/** What the chart would otherwise decide for itself. */
+export interface AppQueryReportChart {
+  mark?: 'bar' | 'line' | 'area'
+  /**
+   * A category bar chart is drawn largest first. `as_returned` keeps the
+   * order of the SQL's rows instead.
+   */
+  order?: 'as_returned'
+  /**
+   * Rows of a period, a series label and a number: stack the series, as
+   * bars for a few periods and an area for many. Without it only a
+   * single-select field's values stack.
+   */
+  stack?: boolean
+}
+
+export interface AppQueryReportDetail {
+  /** A column of the `number` section's row. */
+  column: string
+  label: string
+  unit?: AppQueryReportUnit
+}
+
+export interface AppQueryReportSection {
+  handle: string
+  /**
+   * `chart`: rows of a period (or a category) and one or more measures.
+   * `number`: one row, read as a single figure.
+   * `table`: rows as they come.
+   */
+  kind: 'chart' | 'number' | 'table'
+  title?: string
+  sql: string
+  /**
+   * The column that holds the section's figure. Required on `number`. On a
+   * `chart` it states the figure the chart comes to, shown with the chart.
+   */
+  value?: string
+  /**
+   * Which row holds the figure. `row` (the default) is the first row.
+   * `latest` is the row of the chart's last period, or the last row when the
+   * rows have no period.
+   */
+  read?: 'row' | 'latest'
+  /** Other columns of the figure's row, shown beside it. */
+  details?: AppQueryReportDetail[]
+  /**
+   * The unit and label of this section's figure, when they are not the
+   * report's `metric`: a weeks figure beside a percent chart.
+   */
+  unit?: AppQueryReportUnit
+  label?: string
+  /** `chart` only. */
+  chart?: AppQueryReportChart
+}
+
+export interface AppQueryReportDefinition {
+  kind: 'query'
+  handle: string
+  label: string
+  description?: string
+  /**
+   * `crm`: the report is about the workplace's own records, so the Reports
+   * page lists it under CRM instead of under this app.
+   */
+  source?: 'crm'
+  metric: AppQueryReportMetric
+  args?: AppQueryReportArg[]
+  sections: AppQueryReportSection[]
+}

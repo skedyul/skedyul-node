@@ -15,6 +15,7 @@ export * from './types'
 // Re-export app config types
 export type {
   ProvisionConfig,
+  PaymentProviderDefinition,
   BuildConfig,
   CorsOptions,
   SkedyulConfig,

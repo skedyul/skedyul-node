@@ -1060,6 +1060,138 @@ export { default as phoneNumbers } from './phone-numbers/page'
 
 ---
 
+## Reports
+
+`provision.reports` holds the reports a workplace gets when it installs the app. There are two shapes, both made with `defineReport`.
+
+A **per-record report** has a `subject` entity and prints one record, such as a lab result.
+
+A **query report** has `kind: 'query'` and is a number or a series for the whole workplace, such as bookings per week. It appears on the workplace's Reports page and can be a dashboard tile. Nothing is stored on install: the platform reads the definition from the installed app version each time, so shipping a new version changes the report everywhere.
+
+```ts
+import { defineReport } from 'skedyul'
+
+export default defineReport({
+  kind: 'query',
+  handle: 'bookings_per_week',
+  label: 'Bookings per week',
+  description: 'Bookings held, by the week of the class.',
+  metric: { handle: 'bookings', label: 'Bookings', unit: 'count', period: 'week', combine: 'sum' },
+  args: [
+    { kind: 'range', value: 'preset:3m' },
+    { kind: 'grain', value: 'week' },
+  ],
+  sections: [
+    {
+      handle: 'series',
+      kind: 'chart',
+      sql: `
+        SELECT date_trunc('week', b.{{@booking.start_time}} AT TIME ZONE 'UTC') AS period,
+               count(*) AS bookings
+        FROM {{@booking}} b
+        WHERE b.{{@booking.status}} <> 'CANCELLED'
+          AND (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date >= '{{range_from}}'::date AND (b.{{@booking.start_time}} AT TIME ZONE 'UTC')::date < '{{range_to}}'::date
+        GROUP BY 1 ORDER BY 1`,
+    },
+  ],
+})
+```
+
+The SQL names your entities and fields, never a table. Each workplace maps them to its own models, so the same report runs everywhere the app is installed.
+
+| In the SQL | Becomes |
+| --- | --- |
+| `{{@booking}}` | The workplace's table for the `booking` entity, without deleted rows. Give it an alias. |
+| `{{@booking.start_time}}` | The column mapped to that entity field. A relationship handle gives the related record's id. `id`, `created_at` and `updated_at` always exist. |
+| `{{range_from}}`, `{{range_to}}` | The dates of the `range` argument. Keep the two-sided test on one line, as above, so "All time" can drop it. |
+| `date_trunc('week', …)` | The unit follows the `grain` argument. Use one `date_trunc` per query. |
+| `AT TIME ZONE '…'` | The workplace's time zone, whatever zone you write. |
+
+Sections:
+
+| `kind` | Rows | Shown as |
+| --- | --- | --- |
+| `chart` | A period or category column and one or more measures | A chart, with the rows under it |
+| `number` | One row. `value` names the column holding the figure; `details` lists other columns to show beside it | A single figure |
+| `table` | Any | A table |
+
+A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows. `chart: { stack: true }` stacks the series of a chart whose rows are a period, a series label and a number.
+
+A section's figure takes its unit and label from `metric`. Give the section its own `unit` and `label` when it measures something else, such as a weeks figure in a report whose chart is a percent.
+
+When a chart's category or series column is an option field selected under its own handle (`m.{{@member.lost_reason}} AS lost_reason`), the chart shows the workplace's option labels and colours.
+
+`source: 'crm'` lists the report under CRM on the Reports page instead of under your app. Use it for a report about the workplace's own records.
+
+`{{#…}}` names a table of the platform's own. Only the reports the platform ships can read those. An app report that uses it is not loaded.
+
+### Choices
+
+A `choice` argument lets a person pick between options the report declares. Each option carries the SQL it stands for, and `{{<key>}}` in a section's SQL becomes the picked option's `sql`. Only a declared option can be picked, so nothing a person types reaches the query.
+
+A category bar chart is drawn largest first. `chart: { order: 'as_returned' }` keeps the order of your rows, which is what a "bottom performers" list needs.
+
+```ts
+defineReport({
+  kind: 'query',
+  handle: 'class_attendance',
+  label: 'Class attendance',
+  metric: { handle: 'attendance', label: 'Attended', unit: 'count', combine: 'value' },
+  args: [
+    {
+      kind: 'choice',
+      key: 'show',
+      label: 'Show',
+      value: 'top',
+      options: [
+        { value: 'top', label: 'Top performers', sql: 'attended DESC' },
+        { value: 'bottom', label: 'Bottom performers', sql: 'attended ASC' },
+      ],
+    },
+  ],
+  sections: [
+    {
+      handle: 'ranked',
+      kind: 'chart',
+      chart: { order: 'as_returned' },
+      sql: `
+        SELECT c.{{@class.name}} AS class, count(b.id) AS attended
+        FROM {{@class}} c LEFT JOIN {{@booking}} b ON b.{{@booking.class}} = c.id
+        GROUP BY 1 ORDER BY {{show}} LIMIT 5`,
+    },
+  ],
+})
+```
+
+An option's `sql` is a short fragment: letters, digits, `_`, spaces, `, . " ( )` and the operators `= < > ! + - * /`, 200 characters at most. Single quotes, `;`, comments and `{{` are refused, and a report with a choice that breaks these rules is not loaded. A `key` is lowercase letters, digits and `_`, and cannot be a name the platform uses (`range`, `range_from`, `range_to`, `grain`, `time_column`, `record`, `highlight`, `test_report_id`).
+
+`metric` says what the report measures: a stable `handle`, a `unit` (`count`, `money`, `percent`, `number`), the `period` when it is a series, and `combine` (`sum` to add periods up over a date range, `value` to read the `number` section). Keep `metric.handle` stable across versions: it is what identifies the same measurement in every installation.
+
+A workplace that has not mapped an entity or field the SQL names sees the report as not set up, and the query does not run.
+
+## Payment providers
+
+`provision.paymentProviders` lists the payment providers the app reports payments from. Each one is added to an installation when the app is installed, so it shows under Settings › Payments before the first payment arrives.
+
+```ts
+const config: ProvisionConfig = {
+  paymentProviders: [
+    {
+      handle: 'cardco',                  // the `provider` you pass to payment.create
+      name: 'CardCo',
+      identifierLabel: 'CardCo customer ID',
+      importTool: 'import_payments',
+    },
+  ],
+}
+```
+
+- `handle` is a lower-case handle (letters, digits, `_`, `-`). An entry with an invalid handle or no name is ignored.
+- `identifierLabel` is what the provider's id for a payer is called. People see it.
+- `importTool` names a tool of this app that imports past payments. The workplace starts it from the provider's page. The platform calls it one window at a time with the `cursor` it last returned, until it returns `hasMore: false`. Return `{ cursor, hasMore }`. Two more fields are shown to people while it runs: `to`, the date the import has reached, and `reported`, the payments reported so far in this import (carry the running total in your cursor). Return `rate_limited: true` to be called again a minute later, from the cursor you return with it or else the same one. A run stops after 1000 calls.
+
+A provider that is removed from the config stays on existing installations, with its payments.
+
 ## Navigation
 
 Define base navigation using `defineNavigation`:
