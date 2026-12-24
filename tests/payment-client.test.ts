@@ -57,9 +57,35 @@ test('a provision config declares payment providers', () => {
     handle: 'cardco',
     name: 'CardCo',
     identifierLabel: 'CardCo customer ID',
-    importTool: 'import_payments',
+    importOperation: 'import_payments',
   }
   const provision: ProvisionConfig = { paymentProviders: [provider, { handle: 'cash', name: 'Cash' }] }
   assert.equal(provision.paymentProviders?.length, 2)
-  assert.equal(provision.paymentProviders?.[0]?.importTool, 'import_payments')
+  assert.equal(provision.paymentProviders?.[0]?.importOperation, 'import_payments')
+})
+
+test('batch operations are serialized with the queues they touch', async () => {
+  const { serializeConfig } = await import('../src/server/config-serializer')
+  const config = serializeConfig({
+    name: 'app',
+    batchOperations: {
+      import_payments: {
+        handle: 'import_payments',
+        label: 'Import payments',
+        entity: 'member',
+        queueTouchPoints: [{ queue: 'provider_api', estimatedCalls: 1 }],
+        iterate: async () => ({ items: [], pagination: { hasMore: false } }),
+      },
+    },
+  } as never)
+  assert.deepEqual(config.batchOperations, [
+    {
+      handle: 'import_payments',
+      label: 'Import payments',
+      entity: 'member',
+      queueTouchPoints: [{ queue: 'provider_api', estimatedCalls: 1 }],
+    },
+  ])
+  // No operations: the key is left out, as before.
+  assert.equal('batchOperations' in serializeConfig({ name: 'app' } as never), false)
 })

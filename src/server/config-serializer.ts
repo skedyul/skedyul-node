@@ -3,8 +3,9 @@
  */
 
 import type { SkedyulConfig, SerializableSkedyulConfig, ProvisionConfig } from '../config/app-config'
-import type { ToolRegistry, WebhookRegistry } from '../types'
-import { normalizeToolUi } from '../types/tool'
+import type { BatchOperationRegistry, ToolRegistry, WebhookRegistry } from '../types'
+import { normalizeToolUi, type QueueTouchPoint } from '../types/tool'
+import type { BatchOperationMetadata } from '../config/app-config'
 
 /**
  * Serializes a SkedyulConfig into a SerializableSkedyulConfig.
@@ -16,6 +17,7 @@ import { normalizeToolUi } from '../types/tool'
 export function serializeConfig(config: SkedyulConfig): SerializableSkedyulConfig {
   const registry = config.tools as ToolRegistry | undefined
   const webhookRegistry = config.webhooks as WebhookRegistry | undefined
+  const batchOperations = serializeBatchOperations(config.batchOperations)
   
   return {
     name: config.name,
@@ -50,7 +52,35 @@ export function serializeConfig(config: SkedyulConfig): SerializableSkedyulConfi
     agents: config.agents,
     events: config.events,
     queues: config.queues,
+    ...(batchOperations.length > 0 ? { batchOperations } : {}),
   }
+}
+
+/**
+ * What the platform needs to know about each batch operation before it calls
+ * one: its name and the queues it touches, so the platform can take those
+ * locks first. The handlers stay in the app.
+ */
+function serializeBatchOperations(value: unknown): BatchOperationMetadata[] {
+  if (!value || typeof value !== 'object' || value instanceof Promise) return []
+  return Object.entries(value as BatchOperationRegistry).flatMap(([key, operation]) => {
+    if (!operation || typeof operation !== 'object') return []
+    const definition = operation as unknown as Record<string, unknown>
+    const touchPoints = definition.queueTouchPoints
+    return [
+      {
+        handle: typeof definition.handle === 'string' ? definition.handle : key,
+        label: typeof definition.label === 'string' ? definition.label : key,
+        ...(typeof definition.description === 'string'
+          ? { description: definition.description }
+          : {}),
+        ...(typeof definition.entity === 'string' ? { entity: definition.entity } : {}),
+        ...(Array.isArray(touchPoints) && touchPoints.length > 0
+          ? { queueTouchPoints: touchPoints as QueueTouchPoint[] }
+          : {}),
+      },
+    ]
+  })
 }
 
 /**
