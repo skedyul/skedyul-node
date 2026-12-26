@@ -281,12 +281,6 @@ export interface AppQueryReportChart {
    * single-select field's values stack.
    */
   stack?: boolean
-  /**
-   * Rows of a period, a series label and a number: one bar per series, side
-   * by side in each period, so the series compare by height. Wins over
-   * `stack`, and is always bars.
-   */
-  group?: boolean
 }
 
 export interface AppQueryReportDetail {

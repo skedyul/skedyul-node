@@ -1120,7 +1120,7 @@ Sections:
 | `number` | One row. `value` names the column holding the figure; `details` lists other columns to show beside it | A single figure |
 | `table` | Any | A table |
 
-A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows. `chart: { stack: true }` stacks the series of a chart whose rows are a period, a series label and a number. `chart: { group: true }` draws those series as bars side by side in each period instead, which suits a few series that are compared with each other, such as attended, booked and cancelled. `group` wins over `stack` and is always bars.
+A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows. `chart: { stack: true }` stacks the series of a chart whose rows are a period, a series label and a number.
 
 A `money` figure is written in dollars (`$1,204.50`) and a `percent` ends in `%`, on the figure, in the chart's axis and in its tooltip. A chart is in the metric's unit when it states its figure with `value` or is the report's only chart.
 
