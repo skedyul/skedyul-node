@@ -1187,7 +1187,7 @@ const config: ProvisionConfig = {
       handle: 'cardco',                  // the `provider` you pass to payment.create
       name: 'CardCo',
       identifierLabel: 'CardCo customer ID',
-      importTool: 'import_payments',
+      importOperation: 'import_payments',
     },
   ],
 }
@@ -1195,7 +1195,7 @@ const config: ProvisionConfig = {
 
 - `handle` is a lower-case handle (letters, digits, `_`, `-`). An entry with an invalid handle or no name is ignored.
 - `identifierLabel` is what the provider's id for a payer is called. People see it.
-- `importTool` names a tool of this app that imports past payments. The workplace starts it from the provider's page. The platform calls it one window at a time with the `cursor` it last returned, until it returns `hasMore: false`. Return `{ cursor, hasMore }`. Two more fields are shown to people while it runs: `to`, the date the import has reached, and `reported`, the payments reported so far in this import (carry the running total in your cursor). Return `rate_limited: true` to be called again a minute later, from the cursor you return with it or else the same one. A run stops after 1000 calls.
+- `importOperation` is the handle of a batch operation of this app that imports past payments. The workplace starts it from the provider's page. `iterate` returns one small page of payments per call, in the `payment.create` item shape, and writes nothing: the platform records them, shows progress and survives restarts. Do not wait or retry in the app. On a provider rate limit, throw `RateLimitExceededError` with the wait the provider asks for; the platform waits and calls again. Declare the queues each call touches with `queueTouchPoints` on the operation, and the platform takes those locks before it calls.
 
 A provider that is removed from the config stays on existing installations, with its payments.
 

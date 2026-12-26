@@ -239,6 +239,12 @@ export interface BatchOperationDefinition {
    */
   pageSize?: number
   /**
+   * Queues each `setup` and `iterate` call touches. The platform takes these
+   * locks before it calls and releases them when the call returns, so the
+   * handlers never wait for one.
+   */
+  queueTouchPoints?: import('../../types/tool').QueueTouchPoint[]
+  /**
    * Optional icon for the operation (Lucide icon name)
    */
   icon?: string

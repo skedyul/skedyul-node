@@ -56,10 +56,12 @@ export interface PaymentProviderDefinition {
   /** What the provider's id for a payer is called. Shown to people. */
   identifierLabel?: string
   /**
-   * Name of this app's tool that imports past payments. It is called once per
-   * window with the cursor it last returned, and returns `{ cursor, hasMore }`.
+   * Handle of this app's batch operation that imports past payments. Its
+   * `iterate` returns one small page of payments, in the `payment.create` item
+   * shape, and writes nothing: the platform records them, shows progress and
+   * waits out rate limits.
    */
-  importTool?: string
+  importOperation?: string
 }
 
 export interface ProvisionConfig {
@@ -243,6 +245,18 @@ export interface SerializableSkedyulConfig {
   queues?: Record<string, SerializableQueueConfig>
   /** Sequencer definitions */
   sequencers?: Record<string, SerializableSequencerConfig>
+  /** Batch operation metadata (serialized from the registry; handlers stay in the app) */
+  batchOperations?: BatchOperationMetadata[]
+}
+
+/** A batch operation as the platform sees it before calling it. */
+export interface BatchOperationMetadata {
+  handle: string
+  label: string
+  description?: string
+  entity?: string
+  /** Queues each call touches. The platform takes these locks before it calls. */
+  queueTouchPoints?: import('../types/tool').QueueTouchPoint[]
 }
 
 /**
