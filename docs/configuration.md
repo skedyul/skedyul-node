@@ -205,7 +205,13 @@ export default defineEntity({
   fields: [
     { handle: 'external_id', label: 'External ID', isUnique: true, required: true },
     { handle: 'first_name', label: 'First Name' },
-    { handle: 'email', label: 'Email', definition: 'email' },
+    {
+      handle: 'email',
+      label: 'Email',
+      definition: 'email',
+      isUnique: true,
+      uniqueScope: 'workplace',
+    },
   ],
   contextFields: [
     {
@@ -216,6 +222,20 @@ export default defineEntity({
   ],
 })
 ```
+
+`isUnique` makes the CRM field the entity field maps onto unique, and lets it
+match records on upsert. `uniqueScope` says what a value is compared with:
+
+| `uniqueScope` | A value may appear once among |
+| --- | --- |
+| `installation` (default) | records this app installation created |
+| `workplace` | all records of the model, whoever created them |
+
+Use `workplace` for what identifies a person outside your app, such as a phone
+or an email. An upsert then matches a record another app or workflow created,
+and two writers at the same moment end up on one record. Adding it to an entity
+that workplaces already use asks each of them to review the change under
+Settings → CRM → Sources; it is not applied while records repeat a value.
 
 Optional `tools` binds a short MCP tool name to a platform situation. Core
 looks up the mapped entity for the page model and invokes only declared keys.

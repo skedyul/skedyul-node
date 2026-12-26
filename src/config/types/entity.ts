@@ -56,6 +56,14 @@ export interface EntityFieldDefinition {
    * upsert match key (e.g. external id, email, phone).
    */
   isUnique?: boolean
+  /**
+   * What a unique value is compared with, on the CRM field this maps onto:
+   * - 'installation': records this app installation created (default)
+   * - 'workplace': every record in the workplace, whoever created it. Use it
+   *   for what identifies a person or thing outside your app, such as a phone
+   *   or an email. A workplace with repeated values has to resolve them first.
+   */
+  uniqueScope?: 'installation' | 'workplace'
   /** Whether this field should be mapped for a complete configuration */
   required?: boolean
   /**

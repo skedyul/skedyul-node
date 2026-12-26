@@ -209,6 +209,8 @@ export const EntityFieldDefinitionSchema = z.object({
     ])
     .optional(),
   isUnique: z.boolean().optional(),
+  /** What a unique value is compared with; 'installation' when omitted */
+  uniqueScope: z.enum(['installation', 'workplace']).optional(),
   required: z.boolean().optional(),
   /** Global FieldDefinition handle (e.g. calendar/recurrence, calendar/series_id) */
   definition: z.string().optional(),
