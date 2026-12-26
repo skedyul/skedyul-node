@@ -45,6 +45,8 @@ const shaped: AppQueryReportDefinition = defineReport({
   kind: 'query',
   handle: 'class_attendance',
   label: 'Class attendance',
+  description: 'Attended bookings per class.',
+  info: 'Counts a booking once the member is marked attended. Guests are not counted.',
   source: 'crm',
   metric: { handle: 'attendance', label: 'Attended', unit: 'count', combine: 'value' },
   args: [
@@ -83,6 +85,12 @@ const shaped: AppQueryReportDefinition = defineReport({
       label: 'Weeks running',
       sql: "SELECT date_trunc('month', c.{{@class.start_time}}) AS period, c.{{@class.level}} AS level, count(*) AS weeks FROM {{@class}} c GROUP BY 1, 2",
     },
+    {
+      handle: 'by_state',
+      kind: 'chart',
+      chart: { group: true },
+      sql: "SELECT date_trunc('month', c.{{@class.start_time}}) AS period, c.{{@class.state}} AS state, count(*) AS classes FROM {{@class}} c GROUP BY 1, 2",
+    },
   ],
 })
 
@@ -109,4 +117,15 @@ test('a query report keeps its source, a stacked chart and a section figure of i
   assert.deepEqual(shaped.sections[2]?.chart, { stack: true })
   assert.equal(shaped.sections[2]?.unit, 'number')
   assert.equal(shaped.sections[2]?.label, 'Weeks running')
+})
+
+test('a query report keeps its tooltip text and a grouped chart', () => {
+  assert.equal(shaped.description, 'Attended bookings per class.')
+  assert.equal(
+    shaped.info,
+    'Counts a booking once the member is marked attended. Guests are not counted.',
+  )
+  assert.deepEqual(shaped.sections[3]?.chart, { group: true })
+  // Both are optional: a report without them is still a report.
+  assert.equal(query.info, undefined)
 })
