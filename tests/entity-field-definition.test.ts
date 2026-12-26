@@ -100,3 +100,19 @@ test('CalendarWindowPullInputSchema accepts a structured window payload', () => 
   assert.equal(parsed.window.startAt, '2026-09-01T00:00:00.000Z')
   assert.equal(parsed.entity?.handle, 'calendar_event')
 })
+
+test('EntityFieldDefinitionSchema keeps the unique scope and rejects others', () => {
+  const field = { handle: 'email', label: 'Email', isUnique: true }
+
+  assert.equal(
+    EntityFieldDefinitionSchema.parse({ ...field, uniqueScope: 'workplace' })
+      .uniqueScope,
+    'workplace',
+  )
+  assert.equal(EntityFieldDefinitionSchema.parse(field).uniqueScope, undefined)
+  assert.equal(
+    EntityFieldDefinitionSchema.safeParse({ ...field, uniqueScope: 'app' })
+      .success,
+    false,
+  )
+})
