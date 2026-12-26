@@ -1076,6 +1076,7 @@ export default defineReport({
   handle: 'bookings_per_week',
   label: 'Bookings per week',
   description: 'Bookings held, by the week of the class.',
+  info: 'Bookings by the week the class is held, not the week it was booked. Cancelled and waitlisted bookings are left out.',
   metric: { handle: 'bookings', label: 'Bookings', unit: 'count', period: 'week', combine: 'sum' },
   args: [
     { kind: 'range', value: 'preset:3m' },
@@ -1097,6 +1098,10 @@ export default defineReport({
 })
 ```
 
+`label` is the report's name and its title wherever it is shown. `description` is one line on what the report is, shown under the name. `info` says what the report counts and how: what is in, what is left out, and what makes it read high or low. It is the information tooltip beside the name on a dashboard tile and on the Reports page, and is cut at 600 characters. A report with no `info` shows its `description` there.
+
+A report whose chart is over time should declare both a `range` and a `grain` argument, so a person can change the dates and the period on the report and on its tile.
+
 The SQL names your entities and fields, never a table. Each workplace maps them to its own models, so the same report runs everywhere the app is installed.
 
 | In the SQL | Becomes |
@@ -1116,6 +1121,8 @@ Sections:
 | `table` | Any | A table |
 
 A `chart` section can state its own figure too: give it `value`, and `read: 'latest'` to take the row of the chart's last period (the default, `read: 'row'`, takes the first row). `chart: { mark: 'bar' | 'line' | 'area' }` picks the mark instead of leaving it to the shape of the rows. `chart: { stack: true }` stacks the series of a chart whose rows are a period, a series label and a number.
+
+A `money` figure is written in dollars (`$1,204.50`) and a `percent` ends in `%`, on the figure, in the chart's axis and in its tooltip. A chart is in the metric's unit when it states its figure with `value` or is the report's only chart.
 
 A section's figure takes its unit and label from `metric`. Give the section its own `unit` and `label` when it measures something else, such as a weeks figure in a report whose chart is a percent.
 

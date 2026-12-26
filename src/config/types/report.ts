@@ -326,8 +326,18 @@ export interface AppQueryReportSection {
 export interface AppQueryReportDefinition {
   kind: 'query'
   handle: string
+  /** The report's name. It is the title wherever the report is shown. */
   label: string
+  /** One line on what the report is, shown under its name. Never a title. */
   description?: string
+  /**
+   * What the report counts and how, in plain sentences: what is in, what is
+   * left out, and what makes it read high or low. Shown in the information
+   * tooltip beside the report's name, on a dashboard tile and on the Reports
+   * page. 600 characters at most; longer text is cut. Without it the tooltip
+   * shows `description`.
+   */
+  info?: string
   /**
    * `crm`: the report is about the workplace's own records, so the Reports
    * page lists it under CRM instead of under this app.
