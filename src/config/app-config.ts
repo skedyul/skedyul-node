@@ -62,6 +62,12 @@ export interface PaymentProviderDefinition {
    * waits out rate limits.
    */
   importOperation?: string
+  /**
+   * The payment `category` values that are a regular charge, such as a
+   * membership. Recurring revenue is counted from these. Without any, the
+   * provider's payments count as one-off.
+   */
+  recurringCategories?: string[]
 }
 
 export interface ProvisionConfig {

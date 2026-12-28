@@ -190,8 +190,9 @@ export interface AppReportDefinition {
  *   `(<expr>)::date >= '{{range_from}}'::date AND (<expr>)::date < '{{range_to}}'::date`
  *   on one line with single spaces, so "All time" can drop it.
  * - A `grain` argument swaps the unit of the query's one `date_trunc`.
- * - `{{<key>}}` is the `sql` of the picked option of the `choice` argument
- *   with that key. Nothing else can be put there.
+ * - `{{<key>}}` is the variable with that key: the `sql` of the option picked
+ *   in a `choice`, the `on` or `off` of a `toggle`, or the whole number of a
+ *   `number`. Nothing else can be put there.
  * - `AT TIME ZONE '<any zone>'` is rewritten to the workplace time zone.
  * - `{{#…}}` names a table of the platform's own. Only reports the platform
  *   ships can read those: an app report that uses it is not loaded.
@@ -263,9 +264,55 @@ export interface AppQueryReportChoiceArg {
   options: AppQueryReportChoiceOption[]
 }
 
+/**
+ * On or off, such as "Exclude Sundays". `{{<key>}}` becomes `on` or `off`,
+ * written under the same rules as a choice option's `sql`.
+ *
+ * Needs a platform that reads toggles. On an older one the report's query fails.
+ */
+export interface AppQueryReportToggleArg {
+  kind: 'toggle'
+  /** Named like a choice's `key`. */
+  key: string
+  label: string
+  /** Whether the report starts with it on. */
+  value: boolean
+  /** The SQL while it is on. */
+  on: string
+  /** The SQL while it is off. */
+  off: string
+  /**
+   * The weekdays its SQL leaves out while it is on, 1 for Monday to 7 for
+   * Sunday. A chart by day then has no place for them. Left out, they are
+   * drawn as days with nothing in them.
+   */
+  hideWeekdays?: number[]
+}
+
+/**
+ * A whole number a person can type, such as how many days without a visit.
+ * `{{<key>}}` becomes its digits. Anything outside `min` and `max` is refused.
+ *
+ * Needs a platform that reads numbers. On an older one the report's query fails.
+ */
+export interface AppQueryReportNumberArg {
+  kind: 'number'
+  /** Named like a choice's `key`. */
+  key: string
+  label: string
+  /** What the report starts on. */
+  value: number
+  min: number
+  max: number
+  /** What it counts, shown after it, such as `days`. */
+  suffix?: string
+}
+
 export type AppQueryReportArg =
   | AppQueryReportRangeOrGrainArg
   | AppQueryReportChoiceArg
+  | AppQueryReportToggleArg
+  | AppQueryReportNumberArg
 
 /** What the chart would otherwise decide for itself. */
 export interface AppQueryReportChart {
