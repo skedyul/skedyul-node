@@ -88,6 +88,32 @@ const shaped: AppQueryReportDefinition = defineReport({
   ],
 })
 
+// The two variables that are not a pick from a list.
+const variables: AppQueryReportDefinition = defineReport({
+  ...query,
+  handle: 'bookings_with_variables',
+  args: [
+    {
+      kind: 'toggle',
+      key: 'exclude_sundays',
+      label: 'Exclude Sundays',
+      value: false,
+      on: '7',
+      off: '8',
+      hideWeekdays: [7],
+    },
+    {
+      kind: 'number',
+      key: 'quiet_days',
+      label: 'Quiet for',
+      value: 14,
+      min: 1,
+      max: 90,
+      suffix: 'days',
+    },
+  ],
+})
+
 test('defineReport returns a query report unchanged', () => {
   assert.equal(query.kind, 'query')
   assert.equal(query.metric.handle, 'bookings')
@@ -121,4 +147,20 @@ test('a query report keeps its tooltip text', () => {
   )
   // Both are optional: a report without them is still a report.
   assert.equal(query.info, undefined)
+})
+
+test('a query report keeps its toggle and its number', () => {
+  const [toggle, number] = variables.args ?? []
+  assert.deepEqual(toggle?.kind === 'toggle' ? toggle.hideWeekdays : null, [7])
+  assert.equal(toggle?.kind === 'toggle' ? toggle.on : null, '7')
+  assert.equal(number?.kind === 'number' ? number.max : null, 90)
+})
+
+test('a payment provider can say which categories are recurring', () => {
+  const provision: ProvisionConfig = {
+    paymentProviders: [
+      { handle: 'cardco', name: 'CardCo', recurringCategories: ['membership'] },
+    ],
+  }
+  assert.deepEqual(provision.paymentProviders?.[0]?.recurringCategories, ['membership'])
 })

@@ -513,7 +513,7 @@ const result = await payment.create([
     amountRefunded: 0,
     currency: 'AUD',
     occurredAt: '2026-12-06T16:07:58Z',
-    category: 'subscription_payment',  // your provider's own word, not interpreted
+    category: 'subscription_payment',  // your provider's own word
     description: 'Weekly membership',
     metadata: { invoiceId: 'inv_9' },
   },

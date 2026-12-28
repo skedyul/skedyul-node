@@ -1132,9 +1132,19 @@ When a chart's category or series column is an option field selected under its o
 
 `{{#…}}` names a table of the platform's own. Only the reports the platform ships can read those. An app report that uses it is not loaded.
 
-### Choices
+### Variables
 
-A `choice` argument lets a person pick between options the report declares. Each option carries the SQL it stands for, and `{{<key>}}` in a section's SQL becomes the picked option's `sql`. Only a declared option can be picked, so nothing a person types reaches the query.
+A report can let a person set something of its own, beside the dates. Each is an argument with a `key`, and `{{<key>}}` in a section's SQL becomes its value. What is picked is kept on the dashboard tile.
+
+| `kind` | The person | `{{<key>}}` becomes |
+| --- | --- | --- |
+| `choice` | Picks one of `options` | The picked option's `sql` |
+| `toggle` | Turns it on or off | `on` or `off` |
+| `number` | Types a whole number from `min` to `max` | Its digits |
+
+A half-width tile shows them all in its header. A narrower one keeps the first `choice` there and puts the rest behind a filter button. There is no free text argument, so nothing a person types reaches the query as text.
+
+A `choice` argument lets a person pick between options the report declares. Each option carries the SQL it stands for, and `{{<key>}}` in a section's SQL becomes the picked option's `sql`. Only a declared option can be picked.
 
 A category bar chart is drawn largest first. `chart: { order: 'as_returned' }` keeps the order of your rows, which is what a "bottom performers" list needs.
 
@@ -1170,7 +1180,38 @@ defineReport({
 })
 ```
 
-An option's `sql` is a short fragment: letters, digits, `_`, spaces, `, . " ( )` and the operators `= < > ! + - * /`, 200 characters at most. Single quotes, `;`, comments and `{{` are refused, and a report with a choice that breaks these rules is not loaded. A `key` is lowercase letters, digits and `_`, and cannot be a name the platform uses (`range`, `range_from`, `range_to`, `grain`, `time_column`, `record`, `highlight`, `test_report_id`).
+A `toggle` and a `number`:
+
+```ts
+args: [
+  {
+    kind: 'toggle',
+    key: 'exclude_sundays',
+    label: 'Exclude Sundays',
+    value: false,                        // starts off
+    on: '7',                             // the SQL while it is on
+    off: '8',
+    hideWeekdays: [7],                   // Sunday; Monday is 1
+  },
+  {
+    kind: 'number',
+    key: 'quiet_days',
+    label: 'Quiet for',
+    value: 14,
+    min: 1,
+    max: 90,
+    suffix: 'days',
+  },
+],
+// WHERE extract(isodow FROM b.{{@booking.start_time}}) < {{exclude_sundays}}
+//   AND current_date - m.{{@member.last_visit}}::date > {{quiet_days}}
+```
+
+`hideWeekdays` names the weekdays the toggle's SQL leaves out while it is on. A chart by day then skips them. Without it they are drawn as days with nothing in them.
+
+A platform from before `toggle` and `number` leaves the argument out, so the report's query fails there. Release the platform first.
+
+An option's `sql`, and a toggle's `on` and `off`, is a short fragment: letters, digits, `_`, spaces, `, . " ( )` and the operators `= < > ! + - * /`, 200 characters at most. Single quotes, `;`, comments and `{{` are refused, and a report with a variable that breaks these rules is not loaded. A `key` is lowercase letters, digits and `_`, and cannot be a name the platform uses (`range`, `range_from`, `range_to`, `grain`, `time_column`, `record`, `highlight`, `test_report_id`).
 
 `metric` says what the report measures: a stable `handle`, a `unit` (`count`, `money`, `percent`, `number`), the `period` when it is a series, and `combine` (`sum` to add periods up over a date range, `value` to read the `number` section). Keep `metric.handle` stable across versions: it is what identifies the same measurement in every installation.
 
@@ -1188,6 +1229,7 @@ const config: ProvisionConfig = {
       name: 'CardCo',
       identifierLabel: 'CardCo customer ID',
       importOperation: 'import_payments',
+      recurringCategories: ['membership'],
     },
   ],
 }
@@ -1196,6 +1238,7 @@ const config: ProvisionConfig = {
 - `handle` is a lower-case handle (letters, digits, `_`, `-`). An entry with an invalid handle or no name is ignored.
 - `identifierLabel` is what the provider's id for a payer is called. People see it.
 - `importOperation` is the handle of a batch operation of this app that imports past payments. The workplace starts it from the provider's page. `iterate` returns one small page of payments per call, in the `payment.create` item shape, and writes nothing: the platform records them, shows progress and survives restarts. Do not wait or retry in the app. On a provider rate limit, throw `RateLimitExceededError` with the wait the provider asks for; the platform waits and calls again. Declare the queues each call touches with `queueTouchPoints` on the operation, and the platform takes those locks before it calls.
+- `recurringCategories` lists the values you send as a payment's `category` that are a regular charge, such as a membership. The platform reads them for recurring revenue, and has none for a provider that names no category.
 
 A provider that is removed from the config stays on existing installations, with its payments.
 
